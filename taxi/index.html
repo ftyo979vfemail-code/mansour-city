@@ -591,7 +591,7 @@ const SB_URL=/github\.io$/.test(location.hostname)?"https://xdyxcvyhoidojtfpoepk
 const SB_KEY="sb_publishable_MuXMUJQUAFEhLabb7koN1A_Dlmm6z5-";
 const STALE_SEC=60;
 // Auto-update: if a newer version of this page is published, reload into it.
-const BUILD="202611281730";
+const BUILD="202611281800";
 (function(){const chk=()=>fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(v=>{
   if(v.build&&v.build!==BUILD&&!document.querySelector(".modal")&&!document.activeElement.matches("input,textarea,select")
      &&new URLSearchParams(location.search).get("v")!==v.build){location.replace(location.pathname+"?v="+v.build+location.hash)}}).catch(()=>{});
@@ -1669,6 +1669,26 @@ async function renderDayClose(day){
       try{await rpc("taxi_admin_dayclose",{p_pin:PIN,p_day:day,p});toast("انسكّر اليوم ✔");renderDayClose(day)}catch(e){$("#dc-e").textContent=e.message}})};
   function bindReopen(){$("#view").querySelectorAll("[data-reopen]").forEach(b=>b.onclick=()=>confirmBox(`فتح ${fd(b.dataset.reopen)} مرة ثانية؟ قيود التصفير تبقى.`,"فتح",async()=>{try{await rpc("taxi_admin_dayreopen",{p_pin:PIN,p_day:b.dataset.reopen});renderDayClose(b.dataset.reopen)}catch(e){toast(e.message)}}))}
 }
+// «الدفتر»: each driver's trips for a work day — where he went and the fare; the office does the sums
+let nbDay=null;
+async function renderNotebook(){
+  const wd=()=>new Date(Date.now()+3*3600e3-7*3600e3).toISOString().slice(0,10);
+  nbDay=nbDay||wd();
+  const v=$("#view"); v.innerHTML=`<div class="wrap"><div class="bar"><h2>📒 الدفتر</h2><label class="sr" for="nb-d">اليوم</label><input id="nb-d" type="date" class="btn" value="${nbDay}" max="${wd()}"><button class="btn" id="nb-p">‹ اليوم السابق</button><button class="btn" id="nb-print">🖨 طباعة</button></div>
+    <p class="note">يوم الشغل من 7 الصبح لـ 7 الصبح. كل سائق ووين راح وكروة كل رحلة، بدون مجموع.</p><div id="nb-b"><div class="empty">جارٍ التحميل…</div></div></div>`;
+  $("#nb-d").onchange=e=>{nbDay=e.target.value;renderNotebook()};
+  $("#nb-p").onclick=()=>{const d=new Date(nbDay+"T12:00:00Z");d.setUTCDate(d.getUTCDate()-1);nbDay=d.toISOString().slice(0,10);renderNotebook()};
+  $("#nb-print").onclick=()=>window.print();
+  let D; try{D=await rpc("taxi_admin_notebook",{p_pin:PIN,p_day:nbDay})}catch(e){$("#nb-b").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
+  $("#nb-b").innerHTML=`<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:12px">${D.map(c=>`<section class="card" style="margin:0">
+      <h3 style="margin:0 0 6px">${esc(c.driver_name)} <small style="color:var(--muted);font-weight:400">${esc(c.plate||"")} · ${c.trips.filter(t=>!t.line).length} رحلة</small></h3>
+      ${c.trips.length?`<table class="tbl" style="width:100%"><thead><tr><th>الساعة</th><th>من</th><th>وين راح</th><th>الرحلة</th></tr></thead><tbody>${c.trips.map(t=>`<tr>
+        <td style="font-family:var(--mono)">${esc(t.time)}</td><td>${esc(t.manual?"تعديل":t.from.replace("عمارة ","")||"—")}</td>
+        <td>${esc(t.to||"—")}${t.round?" <small>↩ مرجع</small>":""}${t.line?" <small>(خط)</small>":""}${t.note?`<br><small style="color:var(--muted)">${esc(t.note)}</small>`:""}</td>
+        <td class="num"><b>${t.line?"—":fmt(t.fare)}</b></td></tr>`).join("")}</tbody></table>`:`<div class="empty">ما اشتغل بهاليوم.</div>`}
+      ${c.debts.length?`<p class="note" style="margin:6px 0 0">📕 ما دفعوا (على المكتب): ${c.debts.map(d=>`${esc(d.note||"")} ${fmt(d.amount)}`).join(" · ")}</p>`:""}
+    </section>`).join("")}</div>`;
+}
 // shifts: each driver's shift (morning / evening / 24h) and its hours, shown in plain words
 const SHIFT_PRESET={morning:["07:00","19:00"],evening:["19:00","07:00"],full:["07:00","07:00"]};
 function shiftWords(sh,f,t){
@@ -1762,24 +1782,16 @@ function adminShell(){
        <button role="tab" data-t="live">الخريطة الحيّة</button>
        <button role="tab" data-t="files">ملفات السواق</button>
        <button role="tab" data-t="trips">السفرات</button>
+       <button role="tab" data-t="nbook">📒 الدفتر</button>
        <button role="tab" data-t="sched">الحجوزات <span class="tbadge" id="sc-n" hidden></span></button>
        <button role="tab" data-t="routes">الطرق</button>
        <button role="tab" data-t="inv">📦 الجرد</button>
-       <button role="tab" data-t="entry">📝 تسجيل يومي</button>
-       <button role="tab" data-t="dayv">🗓 كشف يوم</button>
-       <button role="tab" data-t="book">📒 دفتر الشهر</button>
-       <button role="tab" data-t="net">📊 الصافي</button>
-       <button role="tab" data-t="settle">🧮 المحاسبة</button>
-       <button role="tab" data-t="rcp">🧾 الاستلامات</button>
-       <button role="tab" data-t="dclose">🔒 تسكير اليوم</button>
        <button role="tab" data-t="shifts">⏰ الشفتات</button>
        <button role="tab" data-t="zones">📍 المناطق والأسعار</button>
        <button role="tab" data-t="debts">📕 الديون</button>
        <button role="tab" data-t="lines">🛣 الخطوط</button>
        <button role="tab" data-t="daily">التقرير اليومي</button>
        <button role="tab" data-t="fb">التقييم والشكاوي <span class="tbadge" id="fb-n" hidden></span></button>
-       <button role="tab" data-t="week">التسوية الأسبوعية</button>
-       <button role="tab" data-t="acc">الحسابات</button>
        <button role="tab" data-t="cars">السيارات والسائقين</button>
        <button role="tab" data-t="cust">الزبائن</button>
        <button role="tab" data-t="log">سجل التنبيهات</button>
@@ -2104,6 +2116,7 @@ function renderTab(){
   if(tab==="dayv") renderDayView();
   if(tab==="dclose") renderDayClose();
   if(tab==="shifts") renderShifts();
+  if(tab==="nbook") renderNotebook();
   if(tab==="zones"){$("#view").innerHTML=`<div class="wrap" style="max-width:760px"><section class="gate-card" style="width:100%"><h3>📍 المناطق والأسعار</h3><p class="note" style="margin:0">ضيف منطقة جديدة ويّا سعرها، أو غيّر سعر منطقة. السعر ينحط على السفرة تلقائياً.</p><div id="zbox"><div class="empty">جارٍ التحميل…</div></div></section></div>`;renderZones()}
   if(tab==="debts") renderDebts();
   if(tab==="net") renderNet();
