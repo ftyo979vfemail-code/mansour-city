@@ -591,7 +591,7 @@ const SB_URL=/github\.io$/.test(location.hostname)?"https://xdyxcvyhoidojtfpoepk
 const SB_KEY="sb_publishable_MuXMUJQUAFEhLabb7koN1A_Dlmm6z5-";
 const STALE_SEC=60;
 // Auto-update: if a newer version of this page is published, reload into it.
-const BUILD="202611281700";
+const BUILD="202611281730";
 (function(){const chk=()=>fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(v=>{
   if(v.build&&v.build!==BUILD&&!document.querySelector(".modal")&&!document.activeElement.matches("input,textarea,select")
      &&new URLSearchParams(location.search).get("v")!==v.build){location.replace(location.pathname+"?v="+v.build+location.hash)}}).catch(()=>{});
@@ -1618,19 +1618,23 @@ async function showDispQR(name,tok){
 async function summonForm(){
   const act=cars.filter(c=>c.active); const pick=new Set();
   const m=modal(`<h3>📣 استدعاء سواق</h3><p class="note" style="margin:0">اختار السواق اللي تريدهم. يوصلهم إشعار وجرس بالتطبيق لحد ما يردّون.</p>
-    <div class="zones" id="sm-c" role="group" aria-label="السواق">${act.map(c=>`<button type="button" class="zchip" aria-pressed="false" data-c="${c.id}">${esc(c.driver_name)}</button>`).join("")}</div>
-    <div class="zones" id="sm-p">${["تعال للمكتب","ارجع للمجمع","اتصل بالإدارة","عندك سفرة، تعال للبوابة"].map(t=>`<button type="button" class="zchip" data-t="${esc(t)}">${esc(t)}</button>`).join("")}</div>
-    <div class="field"><label for="sm-m">الرسالة</label><input id="sm-m" maxlength="200" value="تعال للمكتب"></div>
-    <div class="err" id="sm-e"></div><div class="row"><button class="btn" id="sm-x">رجوع</button><button class="btn primary" id="sm-ok">📣 استدعاء</button></div>
+    <p style="margin:6px 0 4px;font-weight:800">1. اختار السائق</p>
+    <div id="sm-c" role="group" aria-label="السواق" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${act.map(c=>`<button type="button" class="btn big" aria-pressed="false" data-c="${c.id}" style="min-height:56px;font-weight:800">⬜ ${esc(c.driver_name.split(" ")[0])}</button>`).join("")}</div>
+    <p style="margin:12px 0 4px;font-weight:800">2. الرسالة</p>
+    <div id="sm-p" style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px">${["تعال للمكتب","ارجع للمجمع","اتصل بالإدارة","تعال للبوابة"].map(t=>`<button type="button" class="btn" data-t="${esc(t)}" style="min-height:48px">${esc(t)}</button>`).join("")}</div>
+    <div class="field"><label for="sm-m">أو اكتب رسالة</label><input id="sm-m" maxlength="200" value="تعال للمكتب"></div>
+    <div class="err" id="sm-e"></div><div class="row"><button class="btn" id="sm-x">رجوع</button><button class="btn primary big" id="sm-ok">📣 استدعاء</button></div>
     <div id="sm-l" style="margin-top:6px"></div>`);
-  m.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{const id=b.dataset.c;pick.has(id)?pick.delete(id):pick.add(id);b.classList.toggle("on",pick.has(id));b.setAttribute("aria-pressed",pick.has(id))});
-  m.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{$("#sm-m",m).value=b.dataset.t});
+  const drawC=b=>{const on=pick.has(b.dataset.c);b.classList.toggle("primary",on);b.setAttribute("aria-pressed",on);b.textContent=(on?"✅ ":"⬜ ")+b.textContent.slice(2)};
+  m.querySelectorAll("[data-c]").forEach(b=>b.onclick=()=>{const id=b.dataset.c;pick.has(id)?pick.delete(id):pick.add(id);drawC(b)});
+  const drawT=()=>m.querySelectorAll("[data-t]").forEach(x=>x.classList.toggle("primary",x.dataset.t===$("#sm-m",m).value));
+  m.querySelectorAll("[data-t]").forEach(b=>b.onclick=()=>{$("#sm-m",m).value=b.dataset.t;drawT()}); drawT(); $("#sm-m",m).oninput=drawT;
   $("#sm-x",m).onclick=()=>m.remove();
   const list=async()=>{try{const L=await rpc("taxi_admin_summons",{p_pin:PIN});$("#sm-l",m).innerHTML=L.length?`<b>آخر الاستدعاءات</b><ul class="log" style="margin:4px 0 0">${L.slice(0,8).map(x=>`<li><span class="pill ${x.ack_at?"s-ok":"s-warn"}">${x.ack_at?"✔ "+esc(x.ack_note||"رد"):"⏳ ما ردّ"}</span><span><b>${esc(x.driver_name)}</b> · ${esc(x.message)}<br><small style="color:var(--muted)">${esc(x.by||"")} · ${new Date(x.at).toLocaleTimeString("ar-IQ",{hour:"2-digit",minute:"2-digit"})}</small></span></li>`).join("")}</ul>`:""}catch{}};
   list(); const smT=setInterval(()=>{if(!document.body.contains(m)){clearInterval(smT);return}list()},5000);
   $("#sm-ok",m).onclick=async e=>{if(!pick.size){$("#sm-e",m).textContent="اختار سائق واحد على الأقل";return}
     const b=e.currentTarget;b.disabled=true;
-    try{const r=await rpc("taxi_admin_summon",{p_pin:PIN,p_cars:[...pick],p_message:$("#sm-m",m).value});toast(`انرسل الاستدعاء لـ ${r.sent} سائق`);pick.clear();m.querySelectorAll("[data-c]").forEach(x=>{x.classList.remove("on");x.setAttribute("aria-pressed","false")});list()}
+    try{const r=await rpc("taxi_admin_summon",{p_pin:PIN,p_cars:[...pick],p_message:$("#sm-m",m).value});toast(`انرسل الاستدعاء لـ ${r.sent} سائق`);pick.clear();m.querySelectorAll("[data-c]").forEach(drawC);list()}
     catch(er){$("#sm-e",m).textContent=er.message}finally{b.disabled=false}};
 }
 // «تسكير اليوم»: bring every driver to zero up to a day, then nothing more lands on it
@@ -3793,10 +3797,14 @@ function summonBanner(sm){
   let el=$("#summon");
   if(!sm){if(el)el.remove();clearInterval(summonRing);summonRing=null;summonSeen=null;return}
   if(!el){el=document.createElement("div");el.id="summon";el.setAttribute("role","alertdialog");el.setAttribute("aria-live","assertive");
-    el.style.cssText="position:fixed;inset:auto 12px 12px 12px;z-index:9999;background:#141414;color:#FFD21F;border:3px solid #FFD21F;border-radius:18px;padding:16px;display:flex;flex-direction:column;gap:10px;box-shadow:0 10px 30px rgb(0 0 0/.45);font-family:Cairo,system-ui,sans-serif";
+    el.style.cssText="position:fixed;inset:0;z-index:9999;background:#141414;color:#FFD21F;padding:28px 20px;display:flex;flex-direction:column;justify-content:center;gap:18px;text-align:center;font-family:Cairo,system-ui,sans-serif";
     document.body.appendChild(el)}
-  el.innerHTML=`<b style="font-size:20px">📣 الإدارة تستدعيك</b><span style="font-size:18px;color:#fff">${esc(sm.message)}</span><small style="color:#d6c36a">${esc(sm.by||"")} · ${new Date(sm.at).toLocaleTimeString("ar-IQ",{hour:"2-digit",minute:"2-digit"})}</small>
-    <div style="display:flex;gap:8px"><button type="button" class="btn big" data-sack="جاي" style="flex:2;background:#FFD21F;color:#141414;border:0;font-weight:900">✔ جاي</button><button type="button" class="btn big" data-sack="مشغول بسفرة" style="flex:1;background:transparent;color:#FFD21F;border:2px solid #FFD21F">بسفرة</button></div>`;
+  el.innerHTML=`<div aria-hidden="true" style="height:14px;border-radius:4px;background:repeating-linear-gradient(90deg,#FFD21F 0 14px,#141414 14px 28px)"></div>
+    <b style="font-size:34px;line-height:1.3">📣 الإدارة تستدعيك</b>
+    <span style="font-size:28px;font-weight:800;color:#fff;line-height:1.4">${esc(sm.message)}</span>
+    <small style="font-size:16px;color:#d6c36a">${esc(sm.by||"")} · ${new Date(sm.at).toLocaleTimeString("ar-IQ",{hour:"2-digit",minute:"2-digit"})}</small>
+    <button type="button" data-sack="جاي" style="height:84px;border-radius:18px;background:#FFD21F;color:#141414;border:0;font:900 30px Cairo,sans-serif;cursor:pointer">✔ جاي</button>
+    <button type="button" data-sack="مشغول بسفرة" style="height:64px;border-radius:18px;background:transparent;color:#FFD21F;border:3px solid #FFD21F;font:800 22px Cairo,sans-serif;cursor:pointer">🚕 بسفرة، أجي بعدها</button>`;
   el.querySelectorAll("[data-sack]").forEach(b=>b.onclick=async()=>{b.disabled=true;try{await rpc("taxi_driver_summon_ack",{p_code:CODE,p_id:sm.id,p_note:b.dataset.sack});summonBanner(null);toast("وصل ردّك للإدارة")}catch(e){toast(e.message);b.disabled=false}});
   if(summonSeen!==sm.id){summonSeen=sm.id;clearInterval(summonRing);
     const ring=()=>{try{const A=window.__sctx||(window.__sctx=new AudioContext());A.resume();[0,.35,.7].forEach(d=>{const o=A.createOscillator(),g=A.createGain();o.frequency.value=988;o.connect(g);g.connect(A.destination);g.gain.value=.35;o.start(A.currentTime+d);o.stop(A.currentTime+d+.25)})}catch{};try{navigator.vibrate&&navigator.vibrate([500,200,500,200,500])}catch{}};
