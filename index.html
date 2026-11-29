@@ -2675,15 +2675,17 @@ const iqd=n=>nf.format(Math.round(+n||0));
 async function cashLoad(){if(!seesCash())return;const all=[];
   for(let f=0;;f+=1000){const {data,error}=await sb.from('cash').select('*').order('day',{ascending:false}).order('created_at',{ascending:false}).range(f,f+999);if(error){S.cashErr=error.message;break}all.push(...(data||[]));if(!data||data.length<1000)break}
   S.cash=all}
-const cashLive=()=>(S.cash||[]).filter(c=>!c.voided&&c.cur!=='USD');
+/* فصل المبيعات عن الصندوق: إذا مفعّل، دفعات الزبائن (مبيعات، إيجارات، خدمات، محافظ) ما تدخل بالصندوق ولا برصيده */
+const SALES_BOX_CATS=['إيرادات مبيعات','إيجارات','خدمات','محفظة الزبائن'];const inBox=c=>!(S.settings?.salesSep&&SALES_BOX_CATS.includes(c.category));const boxCash=()=>(S.cash||[]).filter(inBox);
+const cashLive=()=>boxCash().filter(c=>!c.voided&&c.cur!=='USD');
 const cashSum=(list,k)=>list.filter(c=>!c.voided&&(!k||c.kind===k)).reduce((a,c)=>a+(+c.amount||0),0);
-function cashMonths(){const set=new Set((S.cash||[]).map(c=>c.day.slice(0,7)));set.add(bgDay().slice(0,7));return[...set].sort().reverse()}
+function cashMonths(){const set=new Set(boxCash().map(c=>c.day.slice(0,7)));set.add(bgDay().slice(0,7));return[...set].sort().reverse()}
 function cashFiltered(){const m=S.cashM===undefined?bgDay().slice(0,7):S.cashM,k=S.cashK||'',q=(S.cashQ||'').trim();
-  return(S.cash||[]).filter(c=>(!m||c.day.startsWith(m))&&(!k||c.kind===k)&&(!q||[c.note,c.party,c.category,c.ref,String(c.amount)].join(' ').includes(q)))}
+  return boxCash().filter(c=>(!m||c.day.startsWith(m))&&(!k||c.kind===k)&&(!q||[c.note,c.party,c.category,c.ref,String(c.amount)].join(' ').includes(q)))}
 function cashView(){
   if(!S.cash)return`<div class="empty"><b>جارِ تحميل الصندوق…</b></div>`;
   const m=S.cashM===undefined?bgDay().slice(0,7):S.cashM,list=cashFiltered(),live=cashLive();
-  const liveB=live.filter(c=>!c.legacy),bal=cashSum(liveB,'in')-cashSum(liveB,'out'),listI=list.filter(c=>c.cur!=='USD'),pin=cashSum(listI,'in'),pout=cashSum(listI,'out'),usdL=(S.cash||[]).filter(c=>!c.voided&&!c.legacy&&c.cur==='USD'),usdBal=usdL.reduce((a,c)=>a+(c.kind==='in'?1:-1)*(+c.amount),0);
+  const liveB=live.filter(c=>!c.legacy),bal=cashSum(liveB,'in')-cashSum(liveB,'out'),listI=list.filter(c=>c.cur!=='USD'),pin=cashSum(listI,'in'),pout=cashSum(listI,'out'),usdL=boxCash().filter(c=>!c.voided&&!c.legacy&&c.cur==='USD'),usdBal=usdL.reduce((a,c)=>a+(c.kind==='in'?1:-1)*(+c.amount),0);
   let h=`<div class="filters"><select id="cashM" class="in" style="flex:1 1 150px"><option value="" ${m===''?'selected':''}>كل الفترات</option>${cashMonths().map(x=>`<option value="${x}" ${m===x?'selected':''}>${monName(x)}</option>`).join('')}</select>
     <div class="seg" style="flex:1 1 220px">${[['','الكل'],['in','الوارد'],['out','المصروف']].map(([k,t])=>`<label><input type="radio" name="cashK" value="${k}" ${(S.cashK||'')===k?'checked':''}>${t}</label>`).join('')}</div>
     <input id="cashQ" class="in" placeholder="بحث بالبيان أو الجهة أو المبلغ" value="${esc(S.cashQ||'')}" style="flex:2 1 200px"></div>
@@ -3396,7 +3398,7 @@ function accView(){accLoad();const A=S.acc||{};if(!A.at)return'<div class="empty
    (S.accP?accParty(S.accP):sub==='dash'?accDash():sub==='parties'?accParties():sub==='recv'?accRecvView():sub==='audit'?accAudit():sub==='wash'?accWash():sub==='tariff'?accTariff():accWeek())}
 const accPending=()=>[...(S.acc?.recv||[]).filter(r=>['review','draft'].includes(r.status)).map(r=>({t:'recv',r})),...(S.acc?.tx||[]).filter(x=>x.kind==='bill'&&['review','draft'].includes(x.status)).map(r=>({t:'tx',r}))];
 const pName=id=>(S.acc?.parties||[]).find(p=>p.id===id)?.name||'—';
-function accDash(){const A=S.acc,P=A.parties,live=(S.cash||[]).filter(c=>!c.voided&&!c.legacy);const iqdB=live.filter(c=>c.cur!=='USD').reduce((a,c)=>a+(c.kind==='in'?1:-1)*(+c.amount),0),usdB=live.filter(c=>c.cur==='USD').reduce((a,c)=>a+(c.kind==='in'?1:-1)*(+c.amount),0);
+function accDash(){const A=S.acc,P=A.parties,live=boxCash().filter(c=>!c.voided&&!c.legacy);const iqdB=live.filter(c=>c.cur!=='USD').reduce((a,c)=>a+(c.kind==='in'?1:-1)*(+c.amount),0),usdB=live.filter(c=>c.cur==='USD').reduce((a,c)=>a+(c.kind==='in'?1:-1)*(+c.amount),0);
   const persons=P.filter(p=>p.kind==='person').map(p=>({p,b:accBal(p.id).IQD})).filter(x=>x.b&&x.b.bal>0);
   const plants=P.filter(p=>p.kind!=='person').map(p=>({p,b:accBal(p.id)[p.cur||'IQD']}));const adv=plants.filter(x=>x.b?.bal>0),owe=plants.filter(x=>x.b?.bal<0);
   const pend=accPending(),old=(A.tx||[]).filter(x=>x.kind==='adv'&&x.status==='approved'&&(Date.now()-new Date(x.day).getTime())>7*864e5&&!(A.tx||[]).some(y=>y.party_id===x.party_id&&y.kind==='bill'&&y.status==='approved'&&y.day>=x.day));
@@ -3520,7 +3522,7 @@ function accFxForm(){overlay('accx','💱 تحويل دولار ↔ دينار',
   $('#fAX').addEventListener('submit',async e=>{e.preventDefault();const {error}=await sb.rpc('cash_exchange',{p_usd:+$('#axU').value,p_rate:+$('#axR').value,p_day:$('#axDt').value,p_note:$('#axN').value.trim(),p_dir:document.querySelector('input[name=axD]:checked').value});if(error){$('#axE').textContent=error.message;return}closeOv();if(typeof cashLoad==='function')cashLoad();toast('✓ انحول')})}
 /* ---- التسوية الأسبوعية ---- */
 function accWeekRange(){const w=S.accW||bgDay();const d=new Date(w+'T12:00');const dow=(d.getDay()+1)%7;const from=dayAdd(w,-dow);return{from,to:dayAdd(from,6)}}
-function accWeekData(){const {from,to}=accWeekRange(),A=S.acc,inR=d=>d>=from&&d<=to;const cash=(S.cash||[]).filter(c=>!c.voided&&inR(c.day));
+function accWeekData(){const {from,to}=accWeekRange(),A=S.acc,inR=d=>d>=from&&d<=to;const cash=boxCash().filter(c=>!c.voided&&inR(c.day));
   const sum=(L,k,cur)=>L.filter(c=>c.kind===k&&(c.cur||'IQD')===cur).reduce((a,c)=>a+(+c.amount),0);
   const recv=(A.recv||[]).filter(r=>inR(r.day)&&r.status!=='rejected'),bills=(A.tx||[]).filter(x=>x.kind==='bill'&&inR(x.day)&&x.status==='approved');
   const mach={};bills.filter(x=>x.machine_id).forEach(x=>{mach[x.machine_id]=(mach[x.machine_id]||0)+(+x.amount)});
@@ -3651,7 +3653,7 @@ function oldImport(t){const inp=document.createElement('input');inp.type='file';
 
 /* ===== الدفتر: نفس شكل ملف «حركة الحسابات» (التاريخ · البيانات · المبلغ + مجموع المصروفات لكل يوم) ===== */
 function dfPeriod(){const cur=bgDay().slice(0,7);return S.dfP||cur}
-function dfRows(){const p=dfPeriod();return(S.cash||[]).filter(c=>c.day.startsWith(p)&&c.cur!=='USD').sort((a,b)=>a.day<b.day?-1:a.day>b.day?1:(a.created_at<b.created_at?-1:1))}
+function dfRows(){const p=dfPeriod();return boxCash().filter(c=>c.day.startsWith(p)&&c.cur!=='USD').sort((a,b)=>a.day<b.day?-1:a.day>b.day?1:(a.created_at<b.created_at?-1:1))}
 function dfOpts(){const ms=cashMonths(),ys=[...new Set(ms.map(m=>m.slice(0,4)))];const p=dfPeriod();
   return ys.map(y=>`<optgroup label="${y}"><option value="${y}" ${p===y?'selected':''}>كل سنة ${y}</option>${ms.filter(m=>m.startsWith(y)).map(m=>`<option value="${m}" ${p===m?'selected':''}>${monName(m)}</option>`).join('')}</optgroup>`).join('')}
 const dfD=d=>{const [y,m,dd]=d.split('-');return`${dd}/${m}/${y}`};
