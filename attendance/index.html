@@ -5587,9 +5587,11 @@ function fuelLogView(){const f=fuelItem();const rows=(f?.log||[]).slice().revers
   overlay('fuel','سجل الكاز',rows.length?`<div class="list">${rows.map(l=>`<div class="card" style="cursor:default;align-items:center"><div class="mid"><div class="t">${what(l)} <b class="num">${nf.format(l.k==='adj'&&!l.open?l.l:l.k==='adj'?l.to_qty:l.l)}</b> لتر ${(l.edits||[]).length?'<span class="pill p-mute">معدّلة</span>':''}</div><div class="meta"><span>${det(l)}</span><span>${esc(S.names[l.uid]?.name||'')}</span><span class="num">${dt(l.at||l.t)}</span></div>${(l.edits||[]).length?`<div class="meta"><span class="muted">${(l.edits||[]).map(x=>`كانت ${nf.format(x.from)}${x.note?' ('+esc(x.note)+')':''}`).join('، ')}</span></div>`:''}</div>${canEditFuel(l)?`<div class="end"><button class="btn sm" data-a="fuelEdit" data-v="${l.t}">تعديل${editLeft(l)}</button></div>`:''}</div>`).join('')}</div>`:'<div class="empty"><b>ماكو حركات بعد</b></div>')}
 
 /* ===== 🛠 العمل: مصاريف الصندوق مقسّمة (أجور يومية / مهندسين / مقاولين / البقية) لكل شخص ===== */
-const WKT=[['daily','أجور يومية'],['eng','مهندسين'],['con','المقاولين'],['rest','البقية']];
+const WKT=[['daily','أجور يومية'],['eng','مهندسين'],['con','المقاولين'],['mach','الآليات'],['rest','البقية']];
 const wkTxt=c=>arn(String(c.party||'')+' '+String(c.note||''));
 function wkType(c){if(c.work&&WKT.some(x=>x[0]===c.work))return c.work;const p=arn(String(c.wparty||c.party||'')),t=wkTxt(c),cat=String(c.category||'');
+  if(/يومي|اليوميه|اليومية/.test(t))return'daily';
+  if(/وقود ومحروقات|صيانة آليات|إيجار آليات/.test(cat)||/(^|\s)(اليه|اليات|الاليه|الاليات|شفل|حفاره|كابسه|ستوته|تريله|قلاب|كرين|بلدوزر|كريدر|سائق|السائق|كاز|كازوايل|زيت محرك)(\s|$)/.test(t))return'mach';
   if(/^(الخلفه|خلفه|المقاول|مقاول)/.test(p.trim()))return'con';
   if(/^م\.|^م\s|مهندس/.test(p.trim()))return'eng';
   if(/سلف وحسابات المقاولين|سلف تشغيليه|سلف تشغيلية/.test(cat)||/خلفه|خلفة|مقاول/.test(t))return'con';
@@ -5597,9 +5599,9 @@ function wkType(c){if(c.work&&WKT.some(x=>x[0]===c.work))return c.work;const p=a
   if(/مهندس|رواتب المهندسين/.test(t))return'eng';return'rest'}
 const wkClean=n=>{let x=String(n||'').replace(/\s+/g,' ').trim().replace(/^(?:(?:الخلفه|الخلفة|خلفه|المقاول|مقاول|المهندس)(?=[\s\-–—]|$)|م\.)\s*[-–—]?\s*/,'');x=x.split(/\s[-–—]|[-–—]\s/)[0].trim();return x||String(n||'').trim()};
 function wkName(c){const r=wkName0(c);if(wkType(c)==='daily'&&/اجور اليوميه|الاجور اليوميه|الاجر اليومي|اجر يومي/.test(arn(r)))return'عمال الأجر اليومي';return c.wparty?r:wkClean(r)}
-function wkName0(c){if(c.wparty)return c.wparty;const p=String(c.party||'').trim();if(p&&!/^(قائمه حساب|قائمة حساب|أخرى|اخرى)$/.test(p))return p;const n=String(c.note||'');
+function wkName0(c){if(c.wparty)return c.wparty;const p=String(c.party||'').replace(/\s+/g,' ').trim();if(p&&!/^(قائمه حساب|قائمة حساب|قائمه|قائمة|أخرى|اخرى)$/.test(p))return p;const n=String(c.note||'');
   const m=n.match(/(?:الخلفه|الخلفة|المقاول|المهندس|م\.)\s*([^\-–—\n,،()]{3,40})/);if(m)return m[0].replace(/\s+/g,' ').trim().split(' ').slice(0,4).join(' ');
-  if(wkType(c)==='daily')return'عمال الأجر اليومي';return p||'— بدون اسم'}
+  const ty=wkType(c);if(ty==='daily')return'عمال الأجر اليومي';if(ty==='mach')return String(c.category||'').includes('وقود')?'وقود ومحروقات':'مشتريات وصيانة متفرقة';return'— بدون اسم'}
 function workView(){const ms=cashMonths(),m=S.wkM===undefined?bgDay().slice(0,7):S.wkM,ty=S.wkT||'daily';
   const all=boxCash().filter(c=>!c.voided&&c.kind==='out'&&c.cur!=='USD'&&(!m||String(c.day).startsWith(m)));
   const tot={};WKT.forEach(([k])=>tot[k]=0);all.forEach(c=>tot[wkType(c)]+=+c.amount||0);
