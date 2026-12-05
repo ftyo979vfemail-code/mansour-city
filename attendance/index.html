@@ -876,7 +876,13 @@ function pendingView(){const me=S.me;
 const isIOS=/iPhone|iPad|iPod/.test(navigator.userAgent),isStandalone=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
 const APP_BUILD='b0cdb120fe';
 async function checkUpdate(){if(APP_BUILD==='dev'||document.hidden||!navigator.onLine)return;try{const t=await(await fetch(location.pathname+'?u='+Date.now(),{cache:'no-store'})).text();const m=t.match(/const APP_BUILD='([^']+)'/);
-  if(m&&m[1]!=='dev'&&m[1]!==APP_BUILD){if(!$('#ovroot')?.dataset.kind&&!document.querySelector('input:focus,textarea:focus,select:focus'))location.reload();else S._updWait=1}}catch(e){}}
+  if(m&&m[1]!=='dev'&&m[1]!==APP_BUILD){if(canAutoReload())updReload();else S._updWait=1}}catch(e){}}
+/* التحديث التلقائي ما يقاطع الشغل: بس إذا ماكو نافذة مفتوحة، ولا حقل فيه كتابة، والموظف ساكت أكثر من دقيقتين. وبعد التحديث يرجع لنفس التبويب */
+let userActAt=Date.now();['keydown','input','pointerdown','touchstart'].forEach(ev=>document.addEventListener(ev,()=>{userActAt=Date.now()},{passive:true,capture:true}));
+function canAutoReload(){if($('#ovroot')?.dataset.kind||document.querySelector('input:focus,textarea:focus,select:focus'))return false;if(Date.now()-userActAt<120000)return false;
+  return ![...document.querySelectorAll('#app input:not([type=hidden]):not([type=checkbox]):not([type=radio]):not([type=date]):not([type=month]):not([type=file]),#app textarea')].some(x=>String(x.value||'').trim())}
+function updReload(){try{sessionStorage.setItem('resume',JSON.stringify({tab:S.tab,role:S.role,y:scrollY,t:Date.now()}))}catch(e){}location.reload()}
+setInterval(()=>{if(S._updWait&&!document.hidden&&canAutoReload())updReload()},30000);
 setInterval(checkUpdate,3*60*1000);document.addEventListener('visibilitychange',()=>{if(!document.hidden)checkUpdate()});setTimeout(checkUpdate,15000);
 let swReg=null;if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').then(r=>{swReg=r;checkPush()}).catch(()=>{});
 S.push='checking';
@@ -2403,6 +2409,7 @@ function tabsFor0(role){
 function roleHome(){
   if(S.role==='timekeeper')return attHomeTK();
   const role=S.role,R=ROLES[role],tabs=tabsFor(role);
+  try{const rs=JSON.parse(sessionStorage.getItem('resume')||'null');if(rs&&Date.now()-rs.t<120000&&rs.role===role&&tabs.find(t=>t[0]===rs.tab)){S.tab=rs.tab;sessionStorage.removeItem('resume');setTimeout(()=>scrollTo(0,rs.y||0),300)}}catch(e){}
   if(!S.tab||!tabs.find(t=>t[0]===S.tab))S.tab=tabs[0][0];
   const open=reqsFor(role).filter(r=>!['done','rejected'].includes(r.status));
   const crit=open.filter(r=>r.priority==='critical').length;
