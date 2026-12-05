@@ -2847,7 +2847,7 @@ const accW=()=>writesCash();
 const accEntry=()=>['store','mstore','keeper','receiver','project','owner','accountant','admin1','admin2','clerk'].includes(S.me?.role);
 const fmtC=(a,cur)=>cur==='USD'?nf.format(+a||0)+' $':iqd(+a||0);
 function pbLoad(force){if(S.pbBusy||(S.pbAt&&!force&&Date.now()-S.pbAt<30e3))return;S.pbBusy=1;
-  sb.from('pbox').select('*').order('day',{ascending:false}).order('created_at',{ascending:false}).limit(5000).then(r=>{const D=r.data||[];S.pbox=D.filter(x=>(x.cur||'IQD')!=='USD');S.pbUsd=D.filter(x=>x.cur==='USD');S.pbAt=Date.now();S.pbBusy=0;if(['pay','pbx'].includes(S.tab))render()},()=>{S.pbBusy=0})}
+  sb.from('pbox').select('*').order('day',{ascending:false}).order('created_at',{ascending:false}).limit(5000).then(r=>{const D=r.data||[];S.pbox=D.filter(x=>(x.cur||'IQD')!=='USD');S.pbUsd=D.filter(x=>x.cur==='USD');S.pbAt=Date.now();S.pbBusy=0;if(['pay','pbx','work'].includes(S.tab))render()},()=>{S.pbBusy=0})}
 const PB_K={fund:['استلام عهدة',1,'ok'],advret:['إرجاع سلفة من جهة',1,'ok'],exp:['صرف',-1,'bad'],adv:['سلفة / دفعة مقدّمة',-1,'bad'],ret:['إرجاع للصندوق الرئيسي',-1,'warn'],adjin:['تعديل رصيد (زيادة)',1,'ok'],adjout:['تعديل رصيد (نقصان)',-1,'warn']};
 function pbStat(uid){const L=(S.pbox||[]).filter(x=>x.uid===uid&&!x.voided),g=f=>L.filter(f).reduce((a,x)=>a+(+x.amount||0),0);
   const got=g(x=>x.kind==='fund'),back=g(x=>x.kind==='advret'),spent=g(x=>x.kind==='exp'),adv=g(x=>x.kind==='adv'),ret=g(x=>x.kind==='ret'),adj=g(x=>x.kind==='adjin')-g(x=>x.kind==='adjout');return{got,back,spent,adv,ret,adj,bal:got+back-spent-adv-ret+adj}}
@@ -5591,10 +5591,12 @@ const WKT=[['daily','أجور يومية'],['eng','مهندسين'],['con','ال
 const wkTxt=c=>arn(String(c.party||'')+' '+String(c.note||''));
 function wkType(c){if(c.work&&WKT.some(x=>x[0]===c.work))return c.work;const p=arn(String(c.wparty||c.party||'')),t=wkTxt(c),cat=String(c.category||'');
   if(/يومي|اليوميه|اليومية/.test(t))return'daily';
+  if(cat==='سلفة'){if(/مقاول/.test(t))return'con';if(/سلفه دين|تشغيليه|قرض/.test(t))return'rest';return'con'}
+  if(/^(مقاول|مقاولات|دفعة حساب)$/.test(cat))return'con';if(/^(نقل|وقود)$/.test(cat))return'mach';
   if(/وقود ومحروقات|صيانة آليات|إيجار آليات/.test(cat)||/(^|\s)(اليه|اليات|الاليه|الاليات|شفل|حفاره|كابسه|ستوته|تريله|قلاب|كرين|بلدوزر|كريدر|سائق|السائق|كاز|كازوايل|زيت محرك)(\s|$)/.test(t))return'mach';
   if(/^(الخلفه|خلفه|المقاول|مقاول)/.test(p.trim()))return'con';
   if(/^م\.|^م\s|مهندس/.test(p.trim()))return'eng';
-  if(/سلف وحسابات المقاولين|سلف تشغيليه|سلف تشغيلية/.test(cat)||/خلفه|خلفة|مقاول/.test(t))return'con';
+  if(/سلف وحسابات المقاولين|سلف تشغيليه|سلف تشغيلية|^مقاولات$|^أجور$|^أجور تصعيد$/.test(cat)||/خلفه|خلفة|مقاول/.test(t))return'con';
   if(/يومي|اليوميه|اليومية|عمال/.test(t))return'daily';
   if(/مهندس|رواتب المهندسين/.test(t))return'eng';return'rest'}
 const wkClean=n=>{let x=String(n||'').replace(/\s+/g,' ').trim().replace(/^(?:(?:الخلفه|الخلفة|خلفه|المقاول|مقاول|المهندس)(?=[\s\-–—]|$)|م\.)\s*[-–—]?\s*/,'');x=x.split(/\s[-–—]|[-–—]\s/)[0].trim();return x||String(n||'').trim()};
@@ -5602,24 +5604,39 @@ function wkName(c){const r=wkName0(c);if(wkType(c)==='daily'&&/اجور اليو
 function wkName0(c){if(c.wparty)return c.wparty;const p=String(c.party||'').replace(/\s+/g,' ').trim();if(p&&!/^(قائمه حساب|قائمة حساب|قائمه|قائمة|أخرى|اخرى)$/.test(p))return p;const n=String(c.note||'');
   const m=n.match(/(?:الخلفه|الخلفة|المقاول|المهندس|م\.)\s*([^\-–—\n,،()]{3,40})/);if(m)return m[0].replace(/\s+/g,' ').trim().split(' ').slice(0,4).join(' ');
   const ty=wkType(c);if(ty==='daily')return'عمال الأجر اليومي';if(ty==='mach')return String(c.category||'').includes('وقود')?'وقود ومحروقات':'مشتريات وصيانة متفرقة';return'— بدون اسم'}
-function workView(){const ms=cashMonths(),m=S.wkM===undefined?bgDay().slice(0,7):S.wkM,ty=S.wkT||'daily';
-  const all=boxCash().filter(c=>!c.voided&&c.kind==='out'&&c.cur!=='USD'&&(!m||String(c.day).startsWith(m)));
-  const tot={};WKT.forEach(([k])=>tot[k]=0);all.forEach(c=>tot[wkType(c)]+=+c.amount||0);
-  const L=all.filter(c=>wkType(c)===ty),G=new Map();L.forEach(c=>{const n=wkName(c),k=arn(n).replace(/\s+/g,'');if(!G.has(k))G.set(k,{n,list:[],sum:0});const g=G.get(k);g.list.push(c);g.sum+=+c.amount||0});
-  const groups=[...G.values()].sort((a,b)=>b.sum-a.sum),q=arn(S.wkQ||'').trim(),shown=q?groups.filter(g=>arn(g.n).includes(q)||g.list.some(c=>wkTxt(c).includes(q))):groups;
-  return`<div class="head" style="margin-top:6px"><div><h3 style="margin:0">العمل</h3><p class="muted" style="margin:2px 0 0">كل اللي انصرف من الصندوق، مقسّم حسب نوع العمل ولكل شخص. إذا حركة بمكان غلط، افتح الشخص وغيّر نوعها أو اسمها.</p></div>
+function wkItems(){const fundIds=new Set((S.pbox||[]).map(x=>x.cash_id).filter(Boolean));
+  const A=boxCash().filter(c=>!c.voided&&c.kind==='out'&&c.cur!=='USD'&&!fundIds.has(c.id)).map(c=>({...c,src:'cash'}));
+  const B=(S.pbox||[]).filter(x=>!x.voided&&['exp','adv'].includes(x.kind)).map(x=>({...x,src:'pbox',box:S.names?.[x.uid]?.name||'صندوق الصرف'}));return A.concat(B)}
+function wkGroups(m,ty){const all=wkItems().filter(c=>!m||String(c.day).startsWith(m)),tot={};WKT.forEach(([k])=>tot[k]=0);all.forEach(c=>tot[wkType(c)]+=+c.amount||0);
+  const G=new Map();all.filter(c=>wkType(c)===ty).forEach(c=>{const n=wkName(c),k=arn(n).replace(/\s+/g,'');if(!G.has(k))G.set(k,{k,n,list:[],sum:0,cash:0,pbox:0});const g=G.get(k);g.list.push(c);g.sum+=+c.amount||0;g[c.src]+=+c.amount||0});
+  return{tot,groups:[...G.values()].sort((a,b)=>b.sum-a.sum),n:all.filter(c=>wkType(c)===ty).length}}
+function workView(){pbLoad();const ms=cashMonths(),m=S.wkM===undefined?'':S.wkM,ty=S.wkT||'con',{tot,groups,n}=wkGroups(m,ty);
+  if(S.wkP){const g=groups.find(x=>x.k===S.wkP);if(g)return wkDetail(g,m,ty);S.wkP=null}
+  const q=arn(S.wkQ||'').trim(),shown=q?groups.filter(g=>arn(g.n).includes(q)||g.list.some(c=>wkTxt(c).includes(q))):groups,lbl=WKT.find(x=>x[0]===ty)[1];
+  return`<div class="head" style="margin-top:6px"><div><h3 style="margin:0">العمل</h3><p class="muted" style="margin:2px 0 0">كارت لكل شخص بكل اللي استلمه — من الصندوق ومن صناديق الصرف. اضغط الكارت تشوف كل صرفياته.</p></div>
    <div class="acts"><select id="wkM" class="in"><option value="" ${m===''?'selected':''}>كل الفترات</option>${ms.map(x=>`<option value="${x}" ${m===x?'selected':''}>${monName(x)}</option>`).join('')}</select></div></div>
    <div class="seg" style="margin-top:10px">${WKT.map(([k,l])=>`<label><input type="radio" name="wkT" value="${k}" ${ty===k?'checked':''}>${l}<small class="num" style="display:block;opacity:.75">${nf.format(Math.round(tot[k]))}</small></label>`).join('')}</div>
-   <div class="stats" style="margin-top:10px"><div class="stat"><b class="num" style="font-size:18px">${money(L.reduce((a,c)=>a+(+c.amount||0),0))}</b><span>مجموع ${WKT.find(x=>x[0]===ty)[1]}</span></div><div class="stat"><b>${nf.format(groups.length)}</b><span>شخص / جهة</span></div><div class="stat"><b>${nf.format(L.length)}</b><span>حركة</span></div></div>
+   <div class="stats" style="margin-top:10px"><div class="stat"><b class="num" style="font-size:18px">${money(tot[ty])}</b><span>مجموع ${lbl}</span></div><div class="stat"><b>${nf.format(groups.length)}</b><span>شخص / جهة</span></div><div class="stat"><b>${nf.format(n)}</b><span>صرفية</span></div></div>
    <input id="wkQ" class="in" placeholder="بحث بالاسم أو البيان" value="${esc(S.wkQ||'')}" style="margin-top:10px">
-   ${!shown.length?'<div class="empty"><b>ماكو حركات</b></div>':`<div class="list" style="margin-top:10px">${shown.map(g=>{const k=arn(g.n).replace(/\s+/g,''),open=S.wkOpen===k,last=g.list.map(c=>c.day).sort().pop();
-     return`<div class="card" style="display:block;cursor:default"><div data-a="wkOpen" data-v="${esc(k)}" style="display:flex;justify-content:space-between;gap:8px;align-items:center;cursor:pointer"><div><b>${esc(g.n)}</b><div class="small muted">${g.list.length} حركة · آخر وحدة ${esc(last||'')}</div></div><b class="num">${money(g.sum)}</b></div>
-     ${open?`<div class="tbl-wrap" style="margin-top:8px"><table style="min-width:0"><thead><tr><th>التاريخ</th><th>المبلغ</th><th>البيان</th><th>النوع</th></tr></thead><tbody>${g.list.sort((a,b)=>a.day<b.day?1:-1).map(c=>`<tr><td class="num small">${esc(c.day)}</td><td class="num">${nf.format(+c.amount)}</td><td class="small">${esc(c.note||'')}<div class="muted">${esc(c.category||'')}${c.party?' · '+esc(c.party):''}</div></td><td><select class="in wkSel" data-id="${c.id}" style="font-size:12px;min-width:110px">${WKT.map(([x,l])=>`<option value="${x}" ${wkType(c)===x?'selected':''}>${l}</option>`).join('')}</select><button class="btn sm ghost" data-a="wkName" data-v="${c.id}" style="margin-top:4px">✎ الاسم</button></td></tr>`).join('')}</tbody></table></div>`:''}</div>`}).join('')}</div>`}`}
-async function wkSave(id,patch){const c=(S.cash||[]).find(x=>x.id===id);const {error}=await sb.from('cash').update(patch).eq('id',id);if(error){toast(error.message);return false}if(c)Object.assign(c,patch);render();toast('✓ انحفظ');return true}
-document.addEventListener('change',e=>{const t=e.target;if(t?.id==='wkM'){S.wkM=t.value;S.wkOpen=null;render()}else if(t?.name==='wkT'){S.wkT=t.value;S.wkOpen=null;render()}else if(t?.classList?.contains('wkSel'))wkSave(t.dataset.id,{work:t.value})});
+   ${!shown.length?'<div class="empty"><b>ماكو صرفيات</b></div>':`<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:10px;margin-top:10px">${shown.map(g=>{const last=g.list.map(c=>c.day).sort().pop(),pct=tot[ty]?Math.round(g.sum/tot[ty]*100):0;
+     return`<div class="sec" data-a="wkCard" data-v="${esc(g.k)}" style="cursor:pointer;margin:0;display:flex;flex-direction:column;gap:6px">
+       <div style="display:flex;gap:8px;align-items:center"><div class="thumb" style="flex:none">${ty==='con'?'👷':ty==='eng'?'📐':ty==='daily'?'🧱':ty==='mach'?'🚜':'📦'}</div><b style="line-height:1.3">${esc(g.n)}</b></div>
+       <b class="num" style="font-size:19px">${money(g.sum)}</b>
+       <div style="height:5px;background:var(--line);border-radius:3px"><i style="display:block;height:5px;border-radius:3px;background:var(--accent);width:${Math.max(2,pct)}%"></i></div>
+       <div class="small muted">${g.list.length} صرفية · آخر وحدة ${esc(last||'')}</div>
+       <div class="small">${g.cash?`<span class="pill p-mute">الصندوق ${nf.format(g.cash)}</span> `:''}${g.pbox?`<span class="pill p-mute">صناديق الصرف ${nf.format(g.pbox)}</span>`:''}</div></div>`}).join('')}</div>`}`}
+function wkDetail(g,m,ty){const L=g.list.slice().sort((a,b)=>a.day<b.day?1:a.day>b.day?-1:0),days=L.map(c=>c.day).sort(),byM={};L.forEach(c=>{const k=String(c.day).slice(0,7);byM[k]=(byM[k]||0)+(+c.amount||0)});
+  return`<div class="head" style="margin-top:6px"><div><button class="btn sm ghost" data-a="wkBack">→ ${esc(WKT.find(x=>x[0]===ty)[1])}</button><h3 style="margin:6px 0 0">${esc(g.n)}</h3><p class="muted" style="margin:2px 0 0">${m?monName(m):'كل الفترات'} · من ${esc(days[0]||'')} لحد ${esc(days[days.length-1]||'')}</p></div><div class="acts"><button class="btn sm" data-a="wkPrint">🖨 طباعة</button></div></div>
+   <div class="stats"><div class="stat"><b class="num" style="font-size:18px">${money(g.sum)}</b><span>المجموع</span></div><div class="stat"><b>${L.length}</b><span>صرفية</span></div>${g.cash?`<div class="stat"><b class="num" style="font-size:15px">${money(g.cash)}</b><span>من الصندوق</span></div>`:''}${g.pbox?`<div class="stat"><b class="num" style="font-size:15px">${money(g.pbox)}</b><span>من صناديق الصرف</span></div>`:''}</div>
+   ${Object.keys(byM).length>1?`<div class="tbl-wrap" style="margin-top:8px"><table style="min-width:0"><thead><tr><th>الشهر</th><th>المبلغ</th></tr></thead><tbody>${Object.keys(byM).sort().reverse().map(k=>`<tr><td>${monName(k)}</td><td class="num">${nf.format(byM[k])}</td></tr>`).join('')}</tbody></table></div>`:''}
+   <div class="tbl-wrap" style="margin-top:10px"><table style="min-width:0"><thead><tr><th>التاريخ</th><th>المبلغ</th><th>البيان</th><th>من وين</th><th>النوع</th></tr></thead><tbody>${L.map(c=>`<tr><td class="num small">${esc(c.day)}</td><td class="num"><b>${nf.format(+c.amount)}</b></td><td class="small">${esc(c.note||'')}<div class="muted">${esc(c.category||'')}${c.party?' · '+esc(c.party):''}</div></td><td class="small">${c.src==='cash'?'الصندوق':esc(c.box)}</td><td><select class="in wkSel" data-src="${c.src}" data-id="${c.id}" style="font-size:12px;min-width:105px">${WKT.map(([x,l])=>`<option value="${x}" ${wkType(c)===x?'selected':''}>${l}</option>`).join('')}</select><button class="btn sm ghost" data-a="wkName" data-v="${c.src}|${c.id}" style="margin-top:4px">✎ الاسم</button></td></tr>`).join('')}</tbody></table></div>`}
+async function wkSave(src,id,work,party){const r=await sb.rpc('work_tag',{p_src:src,p_id:id,p_work:work||null,p_wparty:party??null,p_set_party:party!==undefined});if(r.error){toast(r.error.message);return}
+  const c=(src==='cash'?S.cash:S.pbox||[]).find(x=>x.id===id);if(c){if(work)c.work=work;if(party!==undefined)c.wparty=party||null}render();toast('✓ انحفظ')}
+document.addEventListener('change',e=>{const t=e.target;if(t?.id==='wkM'){S.wkM=t.value;S.wkP=null;render()}else if(t?.name==='wkT'){S.wkT=t.value;S.wkP=null;render()}else if(t?.classList?.contains('wkSel'))wkSave(t.dataset.src,t.dataset.id,t.value)});
 document.addEventListener('input',e=>{if(e.target?.id==='wkQ'){S.wkQ=e.target.value;clearTimeout(S._wkT);S._wkT=setTimeout(()=>{const p=e.target.selectionStart;render();const i=$('#wkQ');if(i){i.focus();try{i.setSelectionRange(p,p)}catch(x){}}},350)}});
-document.addEventListener('click',e=>{const b=e.target.closest?.('[data-a="wkOpen"],[data-a="wkName"]');if(!b)return;if(b.dataset.a==='wkOpen'){S.wkOpen=S.wkOpen===b.dataset.v?null:b.dataset.v;render();return}
-  const c=(S.cash||[]).find(x=>x.id===b.dataset.v);if(!c)return;const n=prompt('اسم الشخص أو الجهة لهاي الحركة (بالتقرير بس):',wkName(c));if(n==null)return;wkSave(c.id,{wparty:n.trim()||null})});
+document.addEventListener('click',e=>{const b=e.target.closest?.('[data-a="wkCard"],[data-a="wkBack"],[data-a="wkName"],[data-a="wkPrint"]');if(!b)return;const a=b.dataset.a;
+  if(a==='wkCard'){S.wkP=b.dataset.v;render();scrollTo(0,0);return}if(a==='wkBack'){S.wkP=null;render();return}if(a==='wkPrint'){print();return}
+  const [src,id]=b.dataset.v.split('|');const c=(src==='cash'?S.cash:S.pbox||[]).find(x=>x.id===id);if(!c)return;const n=prompt('اسم الشخص أو الجهة لهاي الصرفية (بالتقرير بس):',wkName(c));if(n==null)return;wkSave(src,id,null,n.trim());S.wkP=null});
 /* ===== 💸 خصومات وسلف العمال: يسجلها مسؤول إدارة المشروع، وتوصل لمسؤول الحسابات يأشر «تم الخصم» ===== */
 async function adjsLoad(m){const {data,error}=await sb.rpc('acc_adj_list',{p_month:m+'-01'});S.adjs={m,list:error?[]:(data||[]),err:error?.message};S.adjN=S.adjs.list.filter(x=>!x.acc_done&&x.kind!=='bonus').length}
 function adjsView(){const t=bgDay(),m=S.adjM||t.slice(0,7);if(!S.adjs||S.adjs.m!==m){adjsLoad(m).then(()=>render());return`<div class="empty"><b>جارِ التحميل…</b></div>`}
