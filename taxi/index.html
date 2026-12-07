@@ -591,7 +591,7 @@ const SB_URL=/github\.io$/.test(location.hostname)?"https://xdyxcvyhoidojtfpoepk
 const SB_KEY="sb_publishable_MuXMUJQUAFEhLabb7koN1A_Dlmm6z5-";
 const STALE_SEC=60;
 // Auto-update: if a newer version of this page is published, reload into it.
-const BUILD="202612031415";
+const BUILD="202612070730";
 (function(){const chk=()=>fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(v=>{
   if(v.build&&v.build!==BUILD&&!document.querySelector(".modal")&&!document.activeElement.matches("input,textarea,select")
      &&new URLSearchParams(location.search).get("v")!==v.build){location.replace(location.pathname+"?v="+v.build+location.hash)}}).catch(()=>{});
@@ -1686,8 +1686,28 @@ async function renderNotebook(){
         <td style="font-family:var(--mono)">${esc(t.time)}</td><td>${esc(t.manual?"تعديل":t.from.replace("عمارة ","")||"—")}</td>
         <td>${esc(t.to||"—")}${t.round?" <small>↩ مرجع</small>":""}${t.line?" <small>(خط)</small>":""}${t.note?`<br><small style="color:var(--muted)">${esc(t.note)}</small>`:""}</td>
         <td class="num"><b>${t.line?"—":fmt(t.fare)}</b></td></tr>`).join("")}</tbody></table>`:`<div class="empty">ما اشتغل بهاليوم.</div>`}
-      ${c.debts.length?`<p class="note" style="margin:6px 0 0">📕 ما دفعوا (على المكتب): ${c.debts.map(d=>`${esc(d.note||"")} ${fmt(d.amount)}`).join(" · ")}</p>`:""}
-    </section>`).join("")}</div>`;
+    </section>`).join("")}</div><div id="nb-debts"></div>`;
+  nbDebts();
+}
+// office debts: what residents owe (not the drivers). Anyone records amount + customer name + building
+async function nbDebts(){const box=$("#nb-debts"); if(!box) return;
+  let L=[]; try{L=await rpc("taxi_admin_notebook_debts",{p_pin:PIN,p_day:nbDay})}catch(e){box.innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
+  box.innerHTML=`<section class="card" style="margin-top:12px"><div class="bar" style="margin:0 0 6px"><h3 style="margin:0">📕 ديون على المكتب (على السكان)</h3><button class="btn primary" id="nb-dadd">➕ تسجيل دين</button></div>
+    <p class="note" style="margin:0 0 6px">الدين على الساكن مو على السائق. ما ينحسب على أي سائق.</p>
+    ${L.length?`<table class="tbl" style="width:100%"><thead><tr><th>الزبون والعمارة</th><th>المبلغ</th><th>سجّله</th><th>الحالة</th></tr></thead><tbody>${L.map(d=>`<tr><td>${esc(d.note||"")}</td><td class="num"><b>${fmt(d.amount)}</b></td><td><small>${esc(d.driver||d.by||"")}</small></td><td>${d.paid?`<span class="pill s-ok">✔ انستلم${d.paid_by?" · "+esc(d.paid_by):""}</span>`:`<span class="pill s-warn">ما دفع</span>`}</td></tr>`).join("")}</tbody></table>`:`<div class="empty">ماكو ديون بهاليوم.</div>`}</section>`;
+  $("#nb-dadd").onclick=officeDebtForm;
+}
+function officeDebtForm(){
+  const m=modal(`<h3>📕 تسجيل دين على زبون</h3><p style="margin:0">الدين ينسجل على المكتب، مو على السائق.</p>
+    <div class="field"><label for="od-a">المبلغ (دينار)</label><input id="od-a" inputmode="numeric" placeholder="مثال: 5000 أو 5" style="font:600 22px var(--mono);text-align:center"></div>
+    <div class="field"><label for="od-n">اسم الزبون</label><input id="od-n" maxlength="60"></div>
+    <div class="field"><label for="od-b">العمارة</label><select id="od-b" class="btn" style="width:100%"><option value="">اختار</option>${BLDG.map(b=>`<option>${b}</option>`).join("")}</select></div>
+    <div class="err" id="od-e"></div><div class="row"><button class="btn" id="od-x">رجوع</button><button class="btn primary" id="od-ok">✅ تسجيل</button></div>`);
+  $("#od-x",m).onclick=()=>m.remove(); setTimeout(()=>$("#od-a",m).focus(),50);
+  $("#od-ok",m).onclick=async e=>{const a=+($("#od-a",m).value.replace(/\D/g,"")||0),n=$("#od-n",m).value.trim(),b=$("#od-b",m).value,er=$("#od-e",m);
+    if(!a){er.textContent="اكتب المبلغ";return} if(n.length<2){er.textContent="اكتب اسم الزبون";return} if(!b){er.textContent="اختار العمارة";return}
+    const btn=e.currentTarget;btn.disabled=true;
+    try{await rpc("taxi_admin_debt_add",{p_pin:PIN,p_amount:a,p_name:n,p_building:b,p_day:nbDay});m.remove();toast("انسجل الدين على المكتب");nbDebts()}catch(x){er.textContent=x.message;btn.disabled=false}};
 }
 // shifts: each driver's shift (morning / evening / 24h) and its hours, shown in plain words
 const SHIFT_PRESET={morning:["07:00","19:00"],evening:["19:00","07:00"],full:["07:00","07:00"]};
@@ -4057,24 +4077,19 @@ function debtsCard(){const D=today.debts||[];
 // trip not paid: the fare is fixed, the driver only picks the building, floor and flat
 const BLDG=Array.from({length:13},(_,i)=>"B"+(i+1)), bFloors=b=>(+String(b).slice(1)<=7?11:13);
 function unpaidForm(t,amount){
-  const m=modal(`<h3>🧾 ما استلمت الكروة</h3><p style="margin:0">السفرة تنتهي، والكروة تنسجل دين على المكتب باسم الشقة، وما تنحسب عليك.</p>
-    <div class="calc"><div class="tot"><span>الكروة</span><b>${dinar(amount)}</b></div></div>
-    <div class="grid2">
-      <div class="field"><label for="up-b">العمارة</label><select id="up-b" class="btn" style="width:100%"><option value="">اختار</option>${BLDG.map(b=>`<option>${b}</option>`).join("")}</select></div>
-      <div class="field"><label for="up-f">الطابق</label><select id="up-f" class="btn" style="width:100%"><option value="">اختار العمارة أول</option></select></div>
-    </div>
-    <div class="field"><label for="up-a">رقم الشقة</label><input id="up-a" inputmode="numeric" maxlength="4" style="font:600 22px var(--mono);text-align:center"></div>
-    <div class="field"><label for="up-n">اسم الزبون (اختياري)</label><input id="up-n" maxlength="60"></div>
+  const m=modal(`<h3>🧾 ما استلمت الكروة</h3><p style="margin:0">السفرة تنتهي، والكروة تنسجل دين على المكتب (على الزبون)، وما تنحسب عليك.</p>
+    <div class="calc"><div class="tot"><span>المبلغ</span><b>${dinar(amount)}</b></div></div>
+    <div class="field"><label for="up-n">اسم الزبون</label><input id="up-n" maxlength="60"></div>
+    <div class="field"><label for="up-b">العمارة</label><select id="up-b" class="btn" style="width:100%"><option value="">اختار</option>${BLDG.map(b=>`<option>${b}</option>`).join("")}</select></div>
     <div class="err" id="up-e"></div><div class="row"><button class="btn" id="up-x">رجوع</button><button class="btn primary" id="up-ok">✅ إنهاء وتسجيل الدين</button></div>`);
-  const sb=$("#up-b",m), sf=$("#up-f",m);
-  sb.onchange=()=>{sf.innerHTML=sb.value?Array.from({length:bFloors(sb.value)},(_,i)=>`<option>${i+1}</option>`).join(""):`<option value="">اختار العمارة أول</option>`};
-  $("#up-x",m).onclick=()=>m.remove();
-  $("#up-ok",m).onclick=async e=>{const b=sb.value,f=sf.value,a=$("#up-a",m).value.replace(/\D/g,""),n=$("#up-n",m).value.trim();
-    if(!b){$("#up-e",m).textContent="اختار العمارة";return} if(!f){$("#up-e",m).textContent="اختار الطابق";return} if(!a){$("#up-e",m).textContent="اكتب رقم الشقة";return}
-    const note=`عمارة ${b} · طابق ${f} · شقة ${a}${n?` · ${n}`:""}`, btn=e.currentTarget; btn.disabled=true;
+  const sb=$("#up-b",m); const pb=String(t.pickup||"").match(/B\d+/); if(pb&&BLDG.includes(pb[0])) sb.value=pb[0];
+  $("#up-x",m).onclick=()=>m.remove(); setTimeout(()=>$("#up-n",m).focus(),50);
+  $("#up-ok",m).onclick=async e=>{const b=sb.value,n=$("#up-n",m).value.trim();
+    if(n.length<2){$("#up-e",m).textContent="اكتب اسم الزبون";return} if(!b){$("#up-e",m).textContent="اختار العمارة";return}
+    const note=`عمارة ${b} · ${n}`, btn=e.currentTarget; btn.disabled=true;
     try{const r=await rpc("taxi_driver_trip",{p_code:CODE,p_action:"end",p:{end_note:endNote(t)}});delete fareDraft[t.id];
       await rpc("taxi_driver_debt_add",{p_code:CODE,p_amount:String((r&&r.fare)||amount),p_note:note,p_trip:t.id});
-      m.remove();toast("انتهت السفرة، والدين انسجل على المكتب: "+`${b} · ${a}`);curTrip=undefined;emptyKey="";if(EXT)setExt(true);else await refreshTrip()}
+      m.remove();toast("انتهت السفرة، والدين انسجل على المكتب: "+`${n} · ${b}`);curTrip=undefined;emptyKey="";if(EXT)setExt(true);else await refreshTrip()}
     catch(er){$("#up-e",m).textContent=er.message;btn.disabled=false}};
 }
 function debtForm(o){o=o||{};const t=o.trip;
