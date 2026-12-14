@@ -580,6 +580,7 @@ tr.row-new td{background:color-mix(in srgb,var(--amber) 12%,transparent)}
 .leaflet-tooltip.dotlbl{background:rgb(20 22 26/.78);color:#fff;border:0;border-radius:6px;padding:1px 5px;font:600 10px/1.4 var(--mono);box-shadow:none;direction:ltr}
 .leaflet-tooltip.dotlbl::before{display:none}
 @media (prefers-reduced-motion:reduce){.dot::after{animation:none}}
+.au-t td,.au-t th{border:1px solid var(--line);padding:6px}.au-s td{background:rgba(242,164,0,.12);font-weight:700}
 </style>
 </head>
 <body>
@@ -591,7 +592,7 @@ const SB_URL=/github\.io$/.test(location.hostname)?"https://xdyxcvyhoidojtfpoepk
 const SB_KEY="sb_publishable_MuXMUJQUAFEhLabb7koN1A_Dlmm6z5-";
 const STALE_SEC=60;
 // Auto-update: if a newer version of this page is published, reload into it.
-const BUILD="202612070730";
+const BUILD="202612141300";
 (function(){const chk=()=>fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(v=>{
   if(v.build&&v.build!==BUILD&&!document.querySelector(".modal")&&!document.activeElement.matches("input,textarea,select")
      &&new URLSearchParams(location.search).get("v")!==v.build){location.replace(location.pathname+"?v="+v.build+location.hash)}}).catch(()=>{});
@@ -1671,6 +1672,60 @@ async function renderDayClose(day){
 }
 // «الدفتر»: each driver's trips for a work day — where he went and the fare; the office does the sums
 let nbDay=null;
+// 🧮 audit: one page that answers "how much should be in my hand, and where did the rest go" for any date range
+let auF=null,auT=null;
+async function renderAudit(){
+  const iso=d=>d.toISOString().slice(0,10), wd=()=>new Date(Date.now()+3*3600e3-7*3600e3);
+  if(!auT){const t=wd();t.setUTCDate(t.getUTCDate()-1);auT=iso(t)} if(!auF){const f=new Date(auT+"T12:00:00Z");f.setUTCDate(f.getUTCDate()-6);auF=iso(f)}
+  const v=$("#view"); v.innerHTML=`<div class="wrap"><div class="bar"><h2>🧮 التدقيق</h2>
+    <label>من <input id="au-f" type="date" class="btn" value="${auF}"></label><label>لحد <input id="au-t" type="date" class="btn" value="${auT}"></label>
+    <button class="btn primary" id="au-go">عرض</button><button class="btn" id="au-pr">🖨 طباعة</button></div>
+    <p class="note">كل يوم شغل من 7 الصبح لـ 7 الصبح. الصفحة تحسب شكد المفروض يكون بإيدك، ووين راح كل دينار.</p><div id="au-b"><div class="empty">جارٍ التحميل…</div></div></div>`;
+  $("#au-go").onclick=()=>{auF=$("#au-f").value;auT=$("#au-t").value;renderAudit()}; $("#au-pr").onclick=()=>window.print();
+  let A; try{A=await rpc("taxi_admin_audit",{p_pin:PIN,p_from:auF,p_to:auT})}catch(e){$("#au-b").innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
+  const D=A.drivers||[], S=k=>D.reduce((a,x)=>a+(+x[k]||0),0), sum=(L,k="amount")=>(L||[]).reduce((a,x)=>a+(+x[k]||0),0);
+  const fares=S("fares"), fc=S("fc_expense")+S("fc_advance")+S("fc_debt"), handed=S("handed"), out=sum(A.office_out), dp=sum(A.debts_paid);
+  const left=D.reduce((a,x)=>a+Math.max(0,x.fares-x.fc_expense-x.fc_advance-x.fc_debt-x.handed),0);
+  const cash=handed-out+dp, key="taxi_audit_"+auF+"_"+auT; let mem={}; try{mem=JSON.parse(localStorage.getItem(key)||"{}")}catch{}
+  const dl=d=>new Date(d+"T12:00:00Z").toLocaleDateString("ar-IQ",{weekday:"short",day:"numeric",month:"numeric"});
+  const row=(l,v,c="")=>`<tr${c?` class="${c}"`:""}><td>${l}</td><td class="num"><b>${v}</b></td></tr>`;
+  const T=`<table class="tbl au-t" style="width:100%">`;
+  $("#au-b").innerHTML=`<section class="card"><h3 style="margin-top:0">💰 الفلوس</h3>${T}<tbody>
+      ${row("كروات الفترة ("+S("trips")+" سفرة)",fmt(fares))}
+      ${row("− أخذها السواق من الكروات (بانزين، سلف، ديون زباين)",fmt(fc))}
+      ${row("− باقية بيد السواق ما سلّموها",fmt(left))}
+      ${row("= سلّموها للإدارة",fmt(handed),"au-s")}
+      ${row("− طلعت من كاش الإدارة (سلف ومصاريف)",fmt(out))}
+      ${row("+ ديون رجّعوها السكان",fmt(dp))}
+      ${row("= المفروض كاش من السواق",fmt(cash),"au-s")}
+      <tr><td>+ الخطوط المستلمة بهاي الفترة</td><td class="num"><input id="au-l" inputmode="numeric" class="btn" style="width:130px;text-align:center" value="${mem.l||""}" placeholder="0"></td></tr>
+      <tr class="au-s"><td>= المجموع المفروض بإيدك</td><td class="num"><b id="au-e"></b></td></tr>
+      <tr><td>💵 اللي بإيدي فعلاً</td><td class="num"><input id="au-h" inputmode="numeric" class="btn" style="width:130px;text-align:center" value="${mem.h||""}" placeholder="اكتب"></td></tr>
+      <tr><td><b>الفرق</b></td><td class="num"><b id="au-d">—</b></td></tr></tbody></table></section>
+    <section class="card"><h3 style="margin-top:0">🚕 كل سائق</h3><div class="tbl-wrap">${T}<thead><tr><th>السائق</th><th>سفرات</th><th>كروات</th><th>أخذ من الكروات</th><th>سلّم</th><th>الباقي عنده</th></tr></thead><tbody>
+      ${D.map(x=>{const k=x.fc_expense+x.fc_advance+x.fc_debt,b=x.fares-k-x.handed;return `<tr><td>${esc(x.name)}</td><td class="num">${x.trips}</td><td class="num">${fmt(x.fares)}</td><td class="num">${k?fmt(k):"—"}</td><td class="num">${fmt(x.handed)}</td><td class="num"><b>${b>0?fmt(b):b<0?`<span style="color:var(--ok)">سلّم زيادة ${fmt(-b)}</span>`:"✔"}</b></td></tr>`}).join("")}
+      <tr class="au-s"><td>المجموع</td><td class="num">${S("trips")}</td><td class="num">${fmt(fares)}</td><td class="num">${fmt(fc)}</td><td class="num">${fmt(handed)}</td><td></td></tr></tbody></table></div></section>
+    <section class="card"><h3 style="margin-top:0">📅 يوم بيوم <small style="font-weight:400;color:var(--muted)">(كروة / سلّم)</small></h3><div class="tbl-wrap">${T}<thead><tr><th>اليوم</th>${D.map(x=>`<th>${esc(String(x.name).split(" ")[0])}</th>`).join("")}<th>المجموع</th></tr></thead><tbody>
+      ${(D[0]?D[0].days:[]).map((_,i)=>{const dd=D[0].days[i].d;let tf=0,th=0;const cells=D.map(x=>{const y=x.days[i];tf+=y.f;th+=y.h;const bad=y.f-y.x-y.h;return `<td class="num">${y.f||y.h?`${fmt(y.f)}<br><small style="color:${bad>0?"var(--bad)":"var(--muted)"}">${fmt(y.h)}${y.x?` · −${fmt(y.x)}`:""}</small>`:"—"}</td>`}).join("");
+        return `<tr><td>${dl(dd)}</td>${cells}<td class="num"><b>${fmt(tf)}</b><br><small>${fmt(th)}</small></td></tr>`}).join("")}</tbody></table></div>
+      <p class="note" style="margin:6px 0 0">الرقم الفوك الكروة، والجوّه اللي سلّمه. بالأحمر إذا سلّم أقل من كروة يومه (ممكن يسلّمها باليوم الجاي).</p></section>
+    ${(A.notes||[]).length?`<section class="card" style="border-color:var(--amber,#f2a400)"><h3 style="margin-top:0">⚠️ ملاحظات استلام بيها أرقام (${A.notes.length})</h3>
+      <p class="note" style="margin:0 0 6px">هاي الملاحظات ممكن بيها سلفة أو مصروف أو دين ما انسجل بالحساب، وهي سبب أغلب الفروقات. افتح كل وحدة وسجّل اللي بيها.</p>
+      ${T}<thead><tr><th>اليوم</th><th>السائق</th><th>المسجّل</th><th>الملاحظة</th><th></th></tr></thead><tbody>${A.notes.map((n,i)=>`<tr><td>${dl(n.d)}</td><td>${esc(String(n.driver||"").split(" ")[0])}</td><td class="num">${fmt(n.amount)}</td><td>${esc(n.remark||"")}</td><td><button class="btn sm" data-aun="${i}">✏️ سجّل</button></td></tr>`).join("")}</tbody></table></section>`:""}
+    <section class="card"><h3 style="margin-top:0">📤 طلعت من كاش الإدارة (${fmt(out)})</h3>${(A.office_out||[]).length?`${T}<tbody>${A.office_out.map(o=>`<tr><td>${dl(o.d)}</td><td>${o.kind==="advance"?"🤝 سلفة":"💸 مصروف"} · ${esc(o.who||"")}</td><td><small>${esc(o.note||"")}</small></td><td class="num"><b>${fmt(o.amount)}</b></td></tr>`).join("")}</tbody></table>`:`<div class="empty">ماكو.</div>`}</section>
+    <section class="card"><h3 style="margin-top:0">📥 ديون رجّعوها السكان (${fmt(dp)})</h3>${(A.debts_paid||[]).length?`${T}<tbody>${A.debts_paid.map(o=>`<tr><td>${esc(o.note||"")}</td><td><small>استلمها ${esc(o.by||"")}</small></td><td class="num"><b>${fmt(o.amount)}</b></td></tr>`).join("")}</tbody></table>`:`<div class="empty">ماكو.</div>`}</section>
+    <section class="card"><h3 style="margin-top:0">📕 ديون بعدها ما انستلمت (${fmt(sum(A.debts_open))})</h3>${(A.debts_open||[]).length?`${T}<tbody>${A.debts_open.map(o=>`<tr><td>${dl(o.d)}</td><td>${esc(o.note||"")}</td><td><small>${esc(String(o.driver||"المكتب").split(" ")[0])}</small></td><td class="num"><b>${fmt(o.amount)}</b></td><td><button class="btn sm" data-aud="${o.id}">✔ انستلم</button></td></tr>`).join("")}</tbody></table>`:`<div class="empty">ماكو.</div>`}</section>`;
+  const num=x=>{let n=parseInt(String(x||"").replace(/[٠-٩]/g,d=>"٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/\D/g,""),10)||0; if(n>0&&n<=5000) n*=1000; return n};
+  const upd=()=>{const L=num($("#au-l").value),H=$("#au-h").value.trim()?num($("#au-h").value):null,E=cash+L;$("#au-e").textContent=fmt(E);
+    $("#au-d").innerHTML=H==null?"—":H===E?`<span style="color:var(--ok)">مضبوط ✔</span>`:H>E?`<span style="color:var(--ok)">زايد ${fmt(H-E)}</span>`:`<span style="color:var(--bad)">ناقص ${fmt(E-H)}</span>`;
+    try{localStorage.setItem(key,JSON.stringify({l:$("#au-l").value,h:$("#au-h").value}))}catch{}};
+  $("#au-l").oninput=upd; $("#au-h").oninput=upd; upd();
+  $("#au-b").querySelectorAll("[data-aun]").forEach(b=>b.onclick=async()=>{const n=A.notes[+b.dataset.aun], car=(D.find(x=>x.name===n.driver)||{}).car_id;
+    const it=await noteGate(n.driver||"",n.remark||"",n.amount,car); if(!it||!it.length) return;
+    let ok=0; for(const x of it){try{await rpc("taxi_admin_ledger_save",{p_pin:PIN,p:{car_id:car,kind:x.kind,amount:String(x.amount),day:n.d,note:(x.note||"")+" · من ملاحظة الاستلام",from_cash:it.fromCash!==false}});ok++}catch(e){toast(e.message)}}
+    if(ok){toast("انسجل");renderAudit()}});
+  $("#au-b").querySelectorAll("[data-aud]").forEach(b=>b.onclick=()=>confirmBox("الزبون رجّع هذا الدين كاش؟","✔ انستلم",async()=>{try{await rpc("taxi_admin_debt_received",{p_pin:PIN,p_id:+b.dataset.aud});toast("تأشّر مستلم");renderAudit()}catch(e){toast(e.message)}},"رجوع"));
+}
 async function renderNotebook(){
   const wd=()=>new Date(Date.now()+3*3600e3-7*3600e3).toISOString().slice(0,10);
   nbDay=nbDay||wd();
@@ -1803,6 +1858,7 @@ function adminShell(){
        <button role="tab" data-t="files">ملفات السواق</button>
        <button role="tab" data-t="trips">السفرات</button>
        <button role="tab" data-t="nbook">📒 الدفتر</button>
+       <button role="tab" data-t="audit">🧮 التدقيق</button>
        <button role="tab" data-t="sched">الحجوزات <span class="tbadge" id="sc-n" hidden></span></button>
        <button role="tab" data-t="routes">الطرق</button>
        <button role="tab" data-t="inv">📦 الجرد</button>
@@ -2139,6 +2195,7 @@ function renderTab(){
   if(tab==="dclose") renderDayClose();
   if(tab==="shifts") renderShifts();
   if(tab==="nbook") renderNotebook();
+  if(tab==="audit") renderAudit();
   if(tab==="zones"){$("#view").innerHTML=`<div class="wrap" style="max-width:760px"><section class="gate-card" style="width:100%"><h3>📍 المناطق والأسعار</h3><p class="note" style="margin:0">ضيف منطقة جديدة ويّا سعرها، أو غيّر سعر منطقة. السعر ينحط على السفرة تلقائياً.</p><div id="zbox"><div class="empty">جارٍ التحميل…</div></div></section></div>`;renderZones()}
   if(tab==="debts") renderDebts();
   if(tab==="net") renderNet();
