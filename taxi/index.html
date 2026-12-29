@@ -592,7 +592,7 @@ const SB_URL=/github\.io$/.test(location.hostname)?"https://xdyxcvyhoidojtfpoepk
 const SB_KEY="sb_publishable_MuXMUJQUAFEhLabb7koN1A_Dlmm6z5-";
 const STALE_SEC=60;
 // Auto-update: if a newer version of this page is published, reload into it.
-const BUILD="202612191100";
+const BUILD="202612291130";
 (function(){const chk=()=>fetch("version.json?t="+Date.now(),{cache:"no-store"}).then(r=>r.json()).then(v=>{
   if(v.build&&v.build!==BUILD&&!document.querySelector(".modal")&&!document.activeElement.matches("input,textarea,select")
      &&new URLSearchParams(location.search).get("v")!==v.build){location.replace(location.pathname+"?v="+v.build+location.hash)}}).catch(()=>{});
@@ -1702,9 +1702,9 @@ async function renderAudit(){
       <tr class="au-s"><td>= المجموع المفروض بإيدك</td><td class="num"><b id="au-e"></b></td></tr>
       <tr><td>💵 اللي بإيدي فعلاً</td><td class="num"><input id="au-h" inputmode="numeric" class="btn" style="width:130px;text-align:center" value="${mem.h||""}" placeholder="اكتب"></td></tr>
       <tr><td><b>الفرق</b></td><td class="num"><b id="au-d">—</b></td></tr></tbody></table></section>
-    <section class="card"><h3 style="margin-top:0">🚕 كل سائق</h3><div class="tbl-wrap">${T}<thead><tr><th>السائق</th><th>سفرات</th><th>كروات</th><th>أخذ من الكروات</th><th>سلّم</th><th>الباقي عنده</th></tr></thead><tbody>
-      ${D.map(x=>{const k=x.fc_expense+x.fc_advance+x.fc_debt,b=x.fares-k-x.handed;return `<tr><td>${esc(x.name)}</td><td class="num">${x.trips}</td><td class="num">${fmt(x.fares)}</td><td class="num">${k?fmt(k):"—"}</td><td class="num">${fmt(x.handed)}</td><td class="num"><b>${b>0?fmt(b):b<0?`<span style="color:var(--ok)">سلّم زيادة ${fmt(-b)}</span>`:"✔"}</b></td></tr>`}).join("")}
-      <tr class="au-s"><td>المجموع</td><td class="num">${S("trips")}</td><td class="num">${fmt(fares)}</td><td class="num">${fmt(fc)}</td><td class="num">${fmt(handed)}</td><td></td></tr></tbody></table></div></section>
+    <section class="card"><h3 style="margin-top:0">🚕 كل سائق</h3><div class="tbl-wrap">${T}<thead><tr><th>السائق</th><th>سفرات</th><th>كروات</th><th>أخذ من الكروات</th><th>سلّم</th>${SHOW_DUE?"<th>الباقي عنده</th>":""}</tr></thead><tbody>
+      ${D.map(x=>{const k=x.fc_expense+x.fc_advance+x.fc_debt,b=x.fares-k-x.handed;return `<tr><td>${esc(x.name)}</td><td class="num">${x.trips}</td><td class="num">${fmt(x.fares)}</td><td class="num">${k?fmt(k):"—"}</td><td class="num">${fmt(x.handed)}</td>${SHOW_DUE?`<td class="num"><b>${b>0?fmt(b):b<0?`<span style="color:var(--ok)">سلّم زيادة ${fmt(-b)}</span>`:"✔"}</b></td>`:""}</tr>`}).join("")}
+      <tr class="au-s"><td>المجموع</td><td class="num">${S("trips")}</td><td class="num">${fmt(fares)}</td><td class="num">${fmt(fc)}</td><td class="num">${fmt(handed)}</td>${SHOW_DUE?"<td></td>":""}</tr></tbody></table></div></section>
     <section class="card"><h3 style="margin-top:0">📅 يوم بيوم <small style="font-weight:400;color:var(--muted)">(كروة / سلّم)</small></h3><div class="tbl-wrap">${T}<thead><tr><th>اليوم</th>${D.map(x=>`<th>${esc(String(x.name).split(" ")[0])}</th>`).join("")}<th>المجموع</th></tr></thead><tbody>
       ${(D[0]?D[0].days:[]).map((_,i)=>{const dd=D[0].days[i].d;let tf=0,th=0;const cells=D.map(x=>{const y=x.days[i];tf+=y.f;th+=y.h;const bad=y.f-y.x-y.h;return `<td class="num">${y.f||y.h?`${fmt(y.f)}<br><small style="color:${bad>0?"var(--bad)":"var(--muted)"}">${fmt(y.h)}${y.x?` · −${fmt(y.x)}`:""}</small>`:"—"}</td>`}).join("");
         return `<tr><td>${dl(dd)}</td>${cells}<td class="num"><b>${fmt(tf)}</b><br><small>${fmt(th)}</small></td></tr>`}).join("")}</tbody></table></div>
@@ -2045,7 +2045,7 @@ function noteGate(name,text,received,car){
   const it=parseNote(text), led=it.filter(x=>x.kind!=="recv"), rc=it.filter(x=>x.kind==="recv");
   if(!led.length) return Promise.resolve([]);
   return new Promise(async res=>{
-    let hand=null; if(car){try{const b=await rpc("taxi_admin_balance",{p_pin:PIN,p_car:car});hand=b.in_hand}catch{}}
+    let hand=null; if(car&&SHOW_DUE){try{const b=await rpc("taxi_admin_balance",{p_pin:PIN,p_car:car});hand=b.in_hand}catch{}}
     const m=modal(`<h3>📝 فهمت من الملاحظة · ${esc(name)}</h3>
       <ul class="rc-sp" style="margin:0">${led.map((x,i)=>`<li><label style="display:flex;gap:8px;align-items:center"><input type="checkbox" data-ng="${i}" checked> ${NOTE_K[x.kind]} <b>${fmt(x.amount)}</b>${x.note?` · ${esc(x.note)}`:""}</label></li>`).join("")}
         ${rc.map(x=>`<li>${NOTE_K.recv} <b>${fmt(x.amount)}</b>${received&&x.amount!==received?` <span class="pill s-warn">المسجّل ${fmt(received)}</span>`:""}</li>`).join("")}</ul>
@@ -2089,7 +2089,7 @@ async function shiftSummary(){const bar=$("#shiftbar"); if(!bar) return;
   const C=r.cars.filter(c=>(c.shift||"morning")===sh); if(!C.length){bar.hidden=true;return}
   bar.hidden=false;
   bar.innerHTML=`<b>${sh==="morning"?"☀️ خلص الدوام الصباحي":"🌙 خلص الدوام المسائي"} · ملخص اليوم</b>
-    <div class="sp-list">${C.map(c=>`<div class="sp-row"><span><b>${esc(c.driver_name)}</b> · ${c.trips_n} سفرة · جاب <b>${fmt(c.fares)}</b> · سلّم ${fmt(c.received)}</span><span class="pill ${c.balance_all>0?"s-bad":"s-ok"}">${c.balance_all>0?`بذمّته ${fmt(c.balance_all)}`:"✓ مسلّم"}</span></div>`).join("")}</div>
+    <div class="sp-list">${C.map(c=>`<div class="sp-row"><span><b>${esc(c.driver_name)}</b> · ${c.trips_n} سفرة · جاب <b>${fmt(c.fares)}</b> · سلّم ${fmt(c.received)}</span>${SHOW_DUE?`<span class="pill ${c.balance_all>0?"s-bad":"s-ok"}">${c.balance_all>0?`بذمّته ${fmt(c.balance_all)}`:"✓ مسلّم"}</span>`:""}</div>`).join("")}</div>
     <div class="row" style="justify-content:flex-start;gap:6px"><button class="btn sm" id="sh-go">🧮 افتح المحاسبة</button><button class="btn sm" id="sh-x">تمام</button></div>`;
   if(!prevShift||prevShift!==key){beep();prevShift=key}
   $("#sh-x").onclick=()=>{try{localStorage.setItem(key,"1")}catch{};bar.hidden=true};
@@ -2151,14 +2151,14 @@ function tripPicker(trips,preAmount){
 function depositDecide(d){
   const tp=tripPicker(d.trips||[],d.amount);
   const m=modal(`<h3>💵 استلام مبلغ من ${esc(d.driver_name)}</h3>
-    <div class="calc"><div><span>السيارة</span><b>${plateHTML(d.plate)}</b></div><div><span>السائق يگول سلّم</span><b>${dinar(d.amount)}</b></div><div><span>بذمته للشركة</span><b>${dinar(d.in_hand)}</b></div>${d.note?`<div><span>ملاحظته</span><b>${esc(d.note)}</b></div>`:""}<div><span>وقت الإيداع</span><b>${new Date(d.created_at).toLocaleString("ar-IQ",{weekday:"short",day:"numeric",month:"numeric",hour:"numeric",minute:"2-digit"})}</b></div></div>
+    <div class="calc"><div><span>السيارة</span><b>${plateHTML(d.plate)}</b></div><div><span>السائق يگول سلّم</span><b>${dinar(d.amount)}</b></div>${SHOW_DUE?`<div><span>بذمته للشركة</span><b>${dinar(d.in_hand)}</b></div>`:""}${d.note?`<div><span>ملاحظته</span><b>${esc(d.note)}</b></div>`:""}<div><span>وقت الإيداع</span><b>${new Date(d.created_at).toLocaleString("ar-IQ",{weekday:"short",day:"numeric",month:"numeric",hour:"numeric",minute:"2-digit"})}</b></div></div>
     <h4 style="margin:4px 0 0">تفاصيل الرحلات (علّم اللي استلمت فلوسها)</h4>
     <div id="dd-tp">${tp.html}</div>
     <div class="field"><label for="dd-a">المبلغ اللي استلمته فعلًا (دينار)</label><input id="dd-a" inputmode="numeric" value="${d.amount}" style="font:600 22px var(--mono);text-align:center"></div>
     <div class="field"><label for="dd-m">📝 ملاحظة على الاستلام</label><input id="dd-m" maxlength="300" placeholder="مثال: سلفة 10 وصرف بانزين 5، تنسجل وحدها"></div>
     <div class="field" id="dd-rf" hidden><label for="dd-r">ليش غير مستلم؟</label><input id="dd-r" placeholder="مثال: ما سلّم شي"></div>
     <div class="err" id="dd-e"></div>
-    <div class="row"><button class="btn danger" id="dd-no">✖ غير مستلم (يبقى بذمته)</button><button class="btn primary" id="dd-ok">✔ استلمت المبلغ</button></div>`);
+    <div class="row"><button class="btn danger" id="dd-no">✖ غير مستلم</button><button class="btn primary" id="dd-ok">✔ استلمت المبلغ</button></div>`);
   m.classList.add("wide");
   let typed=false; $("#dd-a",m).oninput=()=>typed=true;
   const picked=tp.wire($("#dd-tp",m),(sum)=>{if(!typed&&(d.trips||[]).length)$("#dd-a",m).value=sum});
@@ -2170,6 +2170,7 @@ function depositDecide(d){
     try{await rpc("taxi_admin_deposit_settle",{p_pin:PIN,p_id:d.id,p_ok:false,p_received:null,p_reason:$("#dd-r",m).value||"غير مستلم",p_trips:null});m.remove();toast("انسجل غير مستلم، المبلغ باقي بذمة السائق");pollDeposits()}catch(e){$("#dd-e",m).textContent=e.message}};
 }
 function beep(){try{if(!audioCtx)return;const o=audioCtx.createOscillator(),g=audioCtx.createGain();o.frequency.value=880;o.connect(g);g.connect(audioCtx.destination);g.gain.setValueAtTime(.2,audioCtx.currentTime);o.start();o.stop(audioCtx.currentTime+.35)}catch{}}
+const SHOW_DUE=false; // «بذمّته» مخفية بطلب الإدارة؛ خليها true ترجع
 const HIDDEN_TABS=["entry","dayv","book","net","settle","dclose","week","acc"];
 function renderTab(){
   if(HIDDEN_TABS.includes(tab)) tab="live";
@@ -2309,42 +2310,42 @@ async function renderCustomers(){
 /* ---------- Driver files: how much money each driver holds, and the grand total ---------- */
 async function renderFiles(){
   $("#view").innerHTML=`<div class="wrap"><div class="bar"><h2>ملفات السواق</h2></div><div id="fkpi" class="kpis"></div>
-    <p class="note">«بذمّته» = الكاش اللي استلمه من سفراته (الأجرة ناقص اللي دفعه الزبون بالنقاط) ناقص كل شي سلّمه. </p>
+    
     <div id="flist" class="fgrid"><div class="empty">جارٍ الحساب…</div></div></div>`;
   let d; try{d=await rpc("taxi_admin_balances",{p_pin:PIN})}catch(e){$("#flist").innerHTML=`<div class="empty">${esc(e.message)}</div>`;return}
   const T=d.totals;
-  $("#fkpi").innerHTML=`<div class="kpi kpi-warn"><small>المجموع الكلي بذمّة السواق</small><b>${dinar(T.in_hand)}</b></div>
+  $("#fkpi").innerHTML=`${SHOW_DUE?`<div class="kpi kpi-warn"><small>المجموع الكلي بذمّة السواق</small><b>${dinar(T.in_hand)}</b></div>`:""}
     <div class="kpi"><small>كل الأجرة من البداية</small><b>${dinar(T.fares)}</b><small>المستلَم: ${dinar(T.collected)}</small></div>`;
   if(!d.rows.length){$("#flist").innerHTML=`<div class="empty card">ماكو سواق.</div>`;return}
   $("#flist").innerHTML=d.rows.map(r=>{const b=r.bal;const s=status(r);return `<article class="fcard">
     <header>${plateHTML(r.plate)}<div><b>${esc(r.driver_name)}</b><small>${esc(r.model||"")}</small></div><span class="pill s-${s.k}">${s.t}</span></header>
-    <div class="fbig"><small>بذمّته هسه</small><b style="color:${b.in_hand>0?"var(--bad)":"var(--ok)"}">${dinar(b.in_hand)}</b></div>
+    ${SHOW_DUE?`<div class="fbig"><small>بذمّته هسه</small><b style="color:${b.in_hand>0?"var(--bad)":"var(--ok)"}">${dinar(b.in_hand)}</b></div>`:""}
     <div class="calc">
       <div><span>أجرة ${fmt(b.trips)} سفرة</span><b>${fmt(b.fares)}</b></div>
       ${b.points?`<div><span>كروات مجانية بالنقاط (على الشركة)</span><b>− ${fmt(b.points)}</b></div>`:""}
       <div><span>سلّم للشركة</span><b>${fmt(b.collected)}</b></div>
-      <div class="tot"><span>${b.in_hand>=0?"لازم يسلّم للشركة":"زايد عنده بالتسليم"}</span><b>${dinar(Math.abs(b.in_hand))}</b></div>
+      ${SHOW_DUE?`<div class="tot"><span>${b.in_hand>=0?"لازم يسلّم للشركة":"زايد عنده بالتسليم"}</span><b>${dinar(Math.abs(b.in_hand))}</b></div>`:""}
     </div>
     <div class="acts"><button class="btn sm primary" data-fc="${r.id}">استلام مبلغ</button><button class="btn sm" data-fo="${r.id}">فتح الملف</button></div>
   </article>`}).join("");
   $("#flist").querySelectorAll("[data-fo]").forEach(b=>b.onclick=()=>driverFile(b.dataset.fo));
-  $("#flist").querySelectorAll("[data-fc]").forEach(b=>b.onclick=()=>{const r=d.rows.find(x=>x.id===b.dataset.fc);fileCash(r.id,r.driver_name,r.bal.in_hand)});
+  $("#flist").querySelectorAll("[data-fc]").forEach(b=>b.onclick=()=>{const r=d.rows.find(x=>x.id===b.dataset.fc);fileCash(r.id,r.driver_name,SHOW_DUE?r.bal.in_hand:0)});
 }
 async function fileCash(id,name,inHand){
   const m=modal(`<h3>💵 استلام مبلغ من ${esc(name)}</h3><div id="fc-body"><div class="empty">جارٍ التحميل…</div></div>`);
   m.classList.add("wide");
   let u; try{u=await rpc("taxi_admin_unpaid",{p_pin:PIN,p_car:id})}catch(e){$("#fc-body",m).innerHTML=`<div class="err">${esc(e.message)}</div>`;return}
   const tp=tripPicker(u.trips,null);
-  $("#fc-body",m).innerHTML=`<div class="calc"><div><span>بذمّته هسه</span><b>${dinar(u.money.in_hand)}</b></div>${u.money.pending?`<div><span>إيداع بانتظار تأكيدك</span><b>${dinar(u.money.pending)}</b></div>`:""}</div>
+  $("#fc-body",m).innerHTML=`<div class="calc">${SHOW_DUE?`<div><span>بذمّته هسه</span><b>${dinar(u.money.in_hand)}</b></div>`:""}${u.money.pending?`<div><span>إيداع بانتظار تأكيدك</span><b>${dinar(u.money.pending)}</b></div>`:""}</div>
     <h4 style="margin:4px 0 0">تفاصيل الرحلات (علّم اللي استلمت فلوسها)</h4>
     <div id="fc-tp">${tp.html}</div>
     <form id="fcf" style="display:flex;flex-direction:column;gap:12px">
     <div class="field"><label for="fcm">المبلغ المستلم (دينار)</label><input id="fcm" inputmode="numeric" required value="${inHand>0?inHand:""}" style="font:600 22px var(--mono);text-align:center"></div>
     <div class="field"><label for="fcn">📝 ملاحظة على الاستلام</label><input id="fcn" maxlength="300" placeholder="مثال: سلفة 10 وصرف بانزين 5، تنسجل وحدها"></div>
-    <div class="err" id="fce"></div><div class="row"><button type="button" class="btn danger" id="fcc">✖ غير مستلم (يبقى بذمته)</button><button class="btn primary">✔ تسجيل الاستلام</button></div></form>`;
+    <div class="err" id="fce"></div><div class="row"><button type="button" class="btn danger" id="fcc">✖ غير مستلم</button><button class="btn primary">✔ تسجيل الاستلام</button></div></form>`;
   let typed=false; $("#fcm",m).oninput=()=>typed=true;
   const picked=tp.wire($("#fc-tp",m),sum=>{if(!typed&&u.trips.length)$("#fcm",m).value=sum||""});
-  $("#fcc",m).onclick=()=>{m.remove();toast("ما انسجل شي، المبلغ باقي بذمة السائق")};
+  $("#fcc",m).onclick=()=>{m.remove();toast("ما انسجل شي")};
   $("#fcf",m).onsubmit=async e=>{e.preventDefault();const p={car_id:id,amount:$("#fcm",m).value,remark:$("#fcn",m).value};if(u.trips.length)p.trips=picked();
     const it=await noteGate(name,p.remark,parseInt(String(p.amount).replace(/\D/g,""),10)||0,id); if(it===null)return;
     try{await rpc("taxi_admin_cash",{p_pin:PIN,p_action:"add",p});m.remove();toast("انسجل الاستلام");await saveNoteItems(id,it);if(tab==="files")renderFiles()}catch(err){$("#fce",m).textContent=err.message}};
@@ -2365,7 +2366,7 @@ async function driverFile(id){
    </div>
    <h4 class="h4">الحساب الكلي</h4>
    <div class="kpis" style="margin:0">
-     <div class="kpi ${b.in_hand>0?"kpi-bad":""}"><small>بذمّته هسه</small><b>${dinar(b.in_hand)}</b><small>آخر تسليم: ${dt(b.last_collected_at)}</small></div>
+     ${SHOW_DUE?`<div class="kpi ${b.in_hand>0?"kpi-bad":""}"><small>بذمّته هسه</small><b>${dinar(b.in_hand)}</b><small>آخر تسليم: ${dt(b.last_collected_at)}</small></div>`:`<div class="kpi"><small>آخر تسليم</small><b>${dt(b.last_collected_at)}</b></div>`}
      <div class="kpi"><small>سلّم من البداية</small><b>${dinar(b.collected)}</b></div>
    </div>
    <div class="calc">
@@ -2378,7 +2379,7 @@ async function driverFile(id){
    <div class="row" style="justify-content:flex-start"><button class="btn primary" id="dfcash">استلام مبلغ</button></div>
    <h4 class="h4">كشف الحساب</h4>
    ${f.ledger.length?`<ul class="log">${f.ledger.map(x=>{const l=L[x.type];return `<li><span class="pill ${l[1]}">${l[2]}</span><span>${dt(x.at)}${x.note?` · ${esc(x.note)}`:""}</span><b class="num">${l[0]} ${fmt(x.amount)}</b></li>`}).join("")}</ul>`:`<p class="note">ماكو حركات بعد.</p>`}`;
-  $("#dfcash",m).onclick=()=>{m.remove();fileCash(c.id,c.driver_name,b.in_hand)};
+  $("#dfcash",m).onclick=()=>{m.remove();fileCash(c.id,c.driver_name,SHOW_DUE?b.in_hand:0)};
 }
 /* ---------- Trips (office dispatch) ---------- */
 let tripsDay=null, tripsCache=[];
@@ -2542,7 +2543,7 @@ async function loadAccounts(){
 }
 function cashForm(r){
   const m=modal(`<h3>✅ تم الاستلام من ${esc(r.driver_name)}</h3>
-   <div class="calc" id="cf-b"><div><span>بذمّته هسه</span><b>…</b></div></div>
+   <div class="calc" id="cf-b"></div>
    <form id="cf2" style="display:flex;flex-direction:column;gap:12px">
     <div class="field"><label for="cm">المبلغ اللي استلمته (دينار)</label><input id="cm" inputmode="numeric" required autocomplete="off" placeholder="مثال: 28000 أو 28" style="font:600 26px var(--mono);text-align:center"><small id="cm-v" class="fare-v" aria-live="polite"></small>
       <div class="row" style="justify-content:flex-start;gap:6px;flex-wrap:wrap" id="cm-q"></div></div>
@@ -2557,7 +2558,7 @@ function cashForm(r){
   $("#cm",m).oninput=show;
   $("#cn2",m).oninput=()=>{const L=parseNote($("#cn2",m).value).filter(x=>x.kind!=="recv"), S=L.reduce((a,x)=>a+x.amount,0);
     $("#cn2-v",m).innerHTML=!L.length?"":`فهمت: ${L.map(x=>NOTE_K[x.kind]+" "+fmt(x.amount)).join("، ")}`+(hand!=null?` · <b>إذا أخذها من الكاش، المفروض تستلم منه ${dinar(Math.max(0,hand-S))}</b>`:"")};
-  rpc("taxi_admin_balance",{p_pin:PIN,p_car:r.id}).then(b=>{hand=Math.max(0,b.in_hand);
+  rpc("taxi_admin_balance",{p_pin:PIN,p_car:r.id}).then(b=>{if(!SHOW_DUE){$("#cf-b",m).innerHTML=b.pending?`<div><span>إيداع ينتظر الموافقة</span><b>${dinar(b.pending)}</b></div>`:"";return}hand=Math.max(0,b.in_hand);
     $("#cf-b",m).innerHTML=`<div><span>جمع من السفرات (كل الفترات)</span><b>${dinar(b.cash)}</b></div><div><span>استلمنا منه</span><b>${dinar(b.collected)}</b></div>${b.ledger?`<div><span>صرفه من الكاش (مصاريف/سلف)</span><b>− ${dinar(b.ledger)}</b></div>`:""}${b.pending?`<div><span>إيداع ينتظر الموافقة</span><b>${dinar(b.pending)}</b></div>`:""}<div class="tot"><span>بذمّته هسه</span><b>${dinar(b.in_hand)}</b></div>`;
     if(hand>0)$("#cm-q",m).innerHTML=`<button type="button" class="btn sm" data-v="${hand}">كل المبلغ ${fmt(hand)}</button>`;
     $("#cm-q",m).querySelectorAll("[data-v]").forEach(x=>x.onclick=()=>{$("#cm",m).value=x.dataset.v;show()});show()}).catch(e=>{$("#cf-b",m).innerHTML=`<div><span>${esc(e.message)}</span></div>`});
@@ -2799,7 +2800,7 @@ async function renderReceipts(){
           ${oaT?`<li class="tot">سلف انطيناها من المكتب: <b>${fmt(oaT)}</b></li>`:""}</ul>`:""}
         <p class="rc-rm" style="margin:8px 14px 0">📝 ${k.remark?`<b>${esc(k.remark)}</b>`:`<span style="color:var(--muted)">ماكو ملاحظة</span>`} <button class="btn sm" data-rcm="${k.id}">${k.remark?"تعديل الملاحظة":"+ ملاحظة"}</button></p>
         <div class="row rc-acts" style="justify-content:flex-start;gap:8px;flex-wrap:wrap;padding:10px 14px 0">${OWNER()?`<button class="btn sm" data-rce="${k.id}">✏️ تعديل المبلغ</button><button class="btn sm danger" data-rcd="${k.id}">🗑 حذف الاستلام</button>`:""}<button class="btn sm" data-rcl="${k.car_id}">💸 مصاريف وسلف ${esc(k.driver_name.split(" ")[0])}</button></div>
-        <p class="note" style="margin:6px 0 0">${k.owed_after>0?`بعد هذا الاستلام بقى بذمّته <b>${dinar(k.owed_after)}</b> من السفرات اللي قبله.`:k.owed_after<0?`بعد هذا الاستلام صار إله رصيد <b>${dinar(-k.owed_after)}</b>.`:`بعد هذا الاستلام ما بقى عليه شي من السفرات اللي قبله.`}</p></details>`};
+        ${SHOW_DUE?`<p class="note" style="margin:6px 0 0">`:"<!--"}${k.owed_after>0?`بعد هذا الاستلام بقى بذمّته <b>${dinar(k.owed_after)}</b> من السفرات اللي قبله.`:k.owed_after<0?`بعد هذا الاستلام صار إله رصيد <b>${dinar(-k.owed_after)}</b>.`:`بعد هذا الاستلام ما بقى عليه شي من السفرات اللي قبله.`}${SHOW_DUE?"</p>":"-->"}</details>`};
   const days=[...new Set([...L.map(kDay),...LG.filter(i=>!attOf[i.id]).map(i=>i.day)])].sort().reverse();
   const dayHTML=d=>{const ks=L.filter(k=>kDay(k)===d), ls=LG.filter(i=>i.day===d&&!attOf[i.id]), all=[...ls,...ks.flatMap(k=>att[k.id]||[])];
     const rec=ks.reduce((a,k)=>a+k.amount,0), sp=ks.reduce((a,k)=>a+(spent[k.id]||[]).reduce((x,y)=>x+y.amount,0),0), ex=all.filter(i=>i.kind==="expense").reduce((a,i)=>a+i.amount,0), av=all.filter(i=>i.kind==="advance").reduce((a,i)=>a+i.amount,0);
@@ -2817,7 +2818,7 @@ async function renderReceipts(){
     $("#ce-x",m).onclick=()=>m.remove();
     $("#ce-ok",m).onclick=async()=>{try{await rpc("taxi_admin_cash_edit",{p_pin:PIN,p_id:k.id,p_amount:parseInt(($("#ce-a",m).value||"").replace(/\D/g,""),10)||0,p_note:$("#ce-n",m).value});m.remove();toast("انعدل الاستلام");renderReceipts()}catch(e){$("#ce-e",m).textContent=e.message}}});
   $("#rcb").querySelectorAll("[data-rcd]").forEach(b=>b.onclick=()=>{const k=byId(b.dataset.rcd);
-    confirmBox(`تحذف استلام ${dinar(k.amount)} من ${esc(k.driver_name)}؟ المبلغ يرجع بذمّته.`,"🗑 حذف",async()=>{try{await rpc("taxi_admin_cash_edit",{p_pin:PIN,p_id:k.id,p_amount:null,p_note:"",p_delete:true});toast("انحذف");renderReceipts()}catch(e){toast(e.message)}},"رجوع")});
+    confirmBox(`تحذف استلام ${dinar(k.amount)} من ${esc(k.driver_name)}؟ ${SHOW_DUE?"المبلغ يرجع بذمّته.":""}`,"🗑 حذف",async()=>{try{await rpc("taxi_admin_cash_edit",{p_pin:PIN,p_id:k.id,p_amount:null,p_note:"",p_delete:true});toast("انحذف");renderReceipts()}catch(e){toast(e.message)}},"رجوع")});
   $("#rcb").querySelectorAll("[data-lgo]").forEach(b=>b.onclick=()=>openLedger(b.dataset.lgo));
   $("#rcb").querySelectorAll("[data-lgp]").forEach(b=>b.onclick=()=>openPerson(+b.dataset.lgp));
   $("#rcb").querySelectorAll("[data-rcl]").forEach(b=>b.onclick=()=>openLedger(b.dataset.rcl));
@@ -2850,14 +2851,14 @@ async function renderInventory(){
   $("#ivb").innerHTML=`<div class="kpis">
       <div class="kpi"><small>جمعوا السواق ${L[2]}</small><b>${dinar(T("cash"))}</b><small>${T("trips")} سفرة · كل الأجرة ${fmt(T("fares"))}${T("points")?` · بالنقاط ${fmt(T("points"))}`:""}</small></div>
       <div class="kpi"><small>استلمنا ${L[2]}</small><b>${dinar(T("received"))}</b>${T("office_expenses")?`<small>انصرف منه ${fmt(T("office_expenses"))} مصاريف · الصافي <b>${fmt(T("received")-T("office_expenses"))}</b></small>`:""}</div>
-      <div class="kpi warn"><small>الباقي اللي لازم نستلمه</small><b>${dinar(T("closing"))}</b><small>${T("opening")?`منه ${fmt(T("opening"))} ${prev} · `:""}${T("pending")?`${fmt(T("pending"))} إيداع ينتظر تأكيد`:""}</small></div></div>
-    <div class="tbl-wrap"><table class="inv"><thead><tr><th>السائق</th><th>${prev}</th><th>سفرات</th><th>جمع (كاش)</th><th>مصاريف</th><th>سلف</th><th>استلمنا</th><th>الباقي بذمّته</th><th>إيداع ينتظر</th></tr></thead><tbody>
+      ${SHOW_DUE?`<div class="kpi warn"><small>الباقي اللي لازم نستلمه</small><b>${dinar(T("closing"))}</b><small>${T("opening")?`منه ${fmt(T("opening"))} ${prev} · `:""}${T("pending")?`${fmt(T("pending"))} إيداع ينتظر تأكيد`:""}</small></div>`:""}</div>
+    <div class="tbl-wrap"><table class="inv"><thead><tr><th>السائق</th>${SHOW_DUE?`<th>${prev}</th>`:""}<th>سفرات</th><th>جمع (كاش)</th><th>مصاريف</th><th>سلف</th><th>استلمنا</th>${SHOW_DUE?"<th>الباقي بذمّته</th>":""}<th>إيداع ينتظر</th></tr></thead><tbody>
       ${R.map(x=>`<tr class="inv-row" data-inv="${x.id}" tabindex="0" title="اضغط حتى تضيف مصروف أو سلفة"><td>${plateHTML(x.plate)} ${esc(x.driver_name)}${x.free_rides?` <small style="color:var(--muted)">· ${x.free_rides} زبون خاص</small>`:""}${x.lines?` <small style="color:var(--muted)">· ${x.lines} خط</small>`:""}${x.manual_days?` <small style="color:var(--muted)">· ${x.manual_days} يوم إدخال يدوي</small>`:""}</td>
-        <td class="num">${x.opening?fmt(x.opening):"—"}</td><td class="num">${x.trips}</td><td class="num">${fmt(x.cash)}</td><td class="num">${x.expenses?fmt(x.expenses):"—"}</td><td class="num">${x.advances?fmt(x.advances):"—"}${x.advances_total&&x.advances_total!==x.advances?`<br><small style="color:var(--muted)">كلها ${fmt(x.advances_total)}</small>`:""}</td><td class="num">${fmt(x.received)}</td>
-        <td class="num"><b style="color:${x.closing>0?"var(--bad)":"var(--ok)"}">${fmt(x.closing)}</b></td><td class="num">${x.pending?fmt(x.pending):"—"}</td></tr>`).join("")}
-      <tr class="tot"><td><b>المجموع الشامل</b></td><td class="num"><b>${fmt(T("opening"))}</b></td><td class="num"><b>${T("trips")}</b></td><td class="num"><b>${fmt(T("cash"))}</b></td><td class="num"><b>${fmt(T("expenses"))}</b></td><td class="num"><b>${fmt(T("advances"))}</b></td><td class="num"><b>${fmt(T("received"))}</b></td><td class="num"><b>${fmt(T("closing"))}</b></td><td class="num"><b>${fmt(T("pending"))}</b></td></tr>
+        ${SHOW_DUE?`<td class="num">${x.opening?fmt(x.opening):"—"}</td>`:""}<td class="num">${x.trips}</td><td class="num">${fmt(x.cash)}</td><td class="num">${x.expenses?fmt(x.expenses):"—"}</td><td class="num">${x.advances?fmt(x.advances):"—"}${x.advances_total&&x.advances_total!==x.advances?`<br><small style="color:var(--muted)">كلها ${fmt(x.advances_total)}</small>`:""}</td><td class="num">${fmt(x.received)}</td>
+        ${SHOW_DUE?`<td class="num"><b style="color:${x.closing>0?"var(--bad)":"var(--ok)"}">${fmt(x.closing)}</b></td>`:""}<td class="num">${x.pending?fmt(x.pending):"—"}</td></tr>`).join("")}
+      <tr class="tot"><td><b>المجموع الشامل</b></td>${SHOW_DUE?`<td class="num"><b>${fmt(T("opening"))}</b></td>`:""}<td class="num"><b>${T("trips")}</b></td><td class="num"><b>${fmt(T("cash"))}</b></td><td class="num"><b>${fmt(T("expenses"))}</b></td><td class="num"><b>${fmt(T("advances"))}</b></td><td class="num"><b>${fmt(T("received"))}</b></td>${SHOW_DUE?`<td class="num"><b>${fmt(T("closing"))}</b></td>`:""}<td class="num"><b>${fmt(T("pending"))}</b></td></tr>
     </tbody></table></div>
-    <p class="note">«الباقي بذمّته» = اللي عليه ${prev} + اللي جمعه − اللي صرفه أو أخذه سلفة من الكاش اللي بيده − اللي استلمناه. المصاريف اللي انصرفت من المبلغ المسلّم ما تغيّر حسابه، تنقص صافي الإدارة بس. اضغط على أي سائق حتى تضيف مصروف أو سلفة.</p>
+    <p class="note">${SHOW_DUE?`«الباقي بذمّته» = اللي عليه ${prev} + اللي جمعه − اللي صرفه أو أخذه سلفة من الكاش اللي بيده − اللي استلمناه. المصاريف اللي انصرفت من المبلغ المسلّم ما تغيّر حسابه، تنقص صافي الإدارة بس. `:""}اضغط على أي سائق حتى تضيف مصروف أو سلفة.</p>
     ${invPer!=="day"?`<h3>يوم بيوم</h3>${r.days.length?`<div class="tbl-wrap"><table><thead><tr><th>اليوم</th><th>سفرات</th><th>جمعوا</th><th>استلمنا</th></tr></thead><tbody>${r.days.map(d=>`<tr><td>${dd(d.d)}</td><td class="num">${d.trips}</td><td class="num">${fmt(d.cash)}</td><td class="num">${fmt(d.received)}</td></tr>`).join("")}</tbody></table></div>`:`<p class="note">ماكو سفرات.</p>`}`:""}`;
   invData.label=label;
   document.querySelectorAll("[data-inv]").forEach(tr=>{const go=()=>driverLedger(R.find(x=>x.id===tr.dataset.inv));tr.onclick=go;tr.onkeydown=e=>{if(e.key==="Enter")go()}});
